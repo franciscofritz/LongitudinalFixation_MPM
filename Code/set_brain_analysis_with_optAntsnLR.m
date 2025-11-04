@@ -1,0 +1,131 @@
+function set_brain_analysis_with_optAntsnLR(input_folder_list,output_folder,params)
+
+table_varNames = ["MPM-Contrast","ROI","Time","FolderName","Fixative","Threshold",...
+                  "Perc_VolumeChange","Mean_Region","Sd_mean_Region",...
+                  "SEM_mean_Region","Median_Region","Sd_median_Region","SEM_median_Region"];
+
+if ~exist(output_folder,'dir')
+    mkdir(output_folder);
+else
+    rmdir(output_folder,'s');
+    mkdir(output_folder);
+end
+
+time_in_days = params.days.days_hh(params.time_tissue_indx);
+fixative_info = params.FixativeName.TissueFixative(params.time_tissue_indx);
+folder_info = params.folder_names;
+
+cell_for_table_TS = [];
+    
+disp('. Getting datasets...')
+disp('.. Getting all TPMs for MPMs in nLR space and estimating time-common TPMs.');
+[commonTissueClasses, BrainMask] = load_TPMs_for_analysis(fullfile(input_folder_list{1},'tissue_classes'));
+commonTissueClasses = reshape(commonTissueClasses,[],size(commonTissueClasses,4));
+ListName_ForTable_TS= ["dGM";"cGM";"WM";"CSF"]';
+
+% Get bubble mask here:
+disp('.. Estimating all bubble masks in nLR space.');
+params_bubble.Brain_Mask = BrainMask;
+params_bubble.folder_names = params.folder_names;
+
+if ~exist(params.tmp_path_bubbles,'dir')
+    mkdir(params.tmp_path_bubbles);
+else
+    rmdir(params.tmp_path_bubbles,"s");
+    mkdir(params.tmp_path_bubbles);
+end
+
+anLR_LocalBubbleMask = get_BubbleMasks(input_folder_list,params.tmp_path_bubbles,params_bubble);
+anLR_LocalBubbleMask = reshape(anLR_LocalBubbleMask,[],size(anLR_LocalBubbleMask,4));
+
+disp('.. Analysis will be done per time-point separately (to AVOID memory collapse)');
+    
+for indx_folders = 1:numel(input_folder_list)
+    disp(['Analysing day: ' num2str(indx_folders) ' of ' num2str(numel(input_folder_list))]);
+
+    [anLR_MTsat, anLR_R1, anLR_R2s, anLR_A] = load_anLR_MPMs_for_analysis(input_folder_list{indx_folders});
+    
+    for threshold_indx = 1:5
+        threshold_value = 0.4 + 0.1*threshold_indx;
+        disp(['... creating table with TPMs threshold of ' num2str(threshold_value)]);           
+        disp('... ... getting values for tissue classes');
+                
+        Th_Map_anLR = double(squeeze((commonTissueClasses > threshold_value .* squeeze(anLR_LocalBubbleMask(:,indx_folders)))));
+        Th_Map_anLR_count = squeeze(sum(Th_Map_anLR,1))';
+        Th_Map_anLR(Th_Map_anLR(:,:) == 0) = NaN;
+
+        %if indx_folders > 1
+        %    PercVolChange_anLR_TPMs(:,1) = get_TissueShrinkage(input_folder_list{indx_folders},...
+        %                                                       params.segments_for_shrinkage_estimation);
+        %else
+            PercVolChange_anLR_TPMs = ones(3,1);
+        %end
+        PercVolChange_anLR_TPMs(4,1) = 0;
+
+        tissue_class_list = ListName_ForTable_TS(:);
+            
+        for contrast_indx = 1:4
+            switch contrast_indx
+                case 1
+                    contrast_vol_anLR = squeeze(Th_Map_anLR .* anLR_MTsat);
+                    contrast_name = repmat("MTsat",1,size(Th_Map_anLR,2));
+                case 2
+                    contrast_vol_anLR = squeeze(Th_Map_anLR .* anLR_R1);
+                    contrast_name = repmat("R_1",1,size(Th_Map_anLR,2));
+                case 3
+                    contrast_vol_anLR = squeeze(Th_Map_anLR .* anLR_R2s);
+                    contrast_name = repmat("R_2*",1,size(Th_Map_anLR,2));
+                case 4
+                    contrast_vol_anLR = squeeze(Th_Map_anLR .* anLR_A);
+                    contrast_name = repmat("A",1,size(Th_Map_anLR,2));
+            end
+
+            contrast_name = contrast_name(:);
+    
+            mean_values = squeeze(mean(contrast_vol_anLR,1,'omitnan'))';
+            sd_values = squeeze(std(contrast_vol_anLR,[],1,'omitnan'))';
+            sem_values = sd_values./sqrt(Th_Map_anLR_count);
+            
+            median_values = squeeze(median(contrast_vol_anLR,1,'omitnan')');
+            mad_values = squeeze(mad(contrast_vol_anLR,[],1)');
+            sem_mad_values = mad_values./sqrt(Th_Map_anLR_count);
+    
+            size_for_table = numel(mean_values);
+            
+            tissue_class_varName = repmat(tissue_class_list,1,size(mean_values,2));
+            tissue_class_varName = tissue_class_varName(:);       
+            PercVolume_varName = PercVolChange_anLR_TPMs(:);
+            
+            Time_varName = repmat(time_in_days(indx_folders),size_for_table,1);
+            Fixative_varName = repmat(fixative_info(indx_folders),size_for_table,1);
+            Threshold_varName = repmat(threshold_value,size_for_table,1);
+            Folder_varName = repmat(folder_info(indx_folders),size_for_table,1);
+            
+            entry_to_append = horzcat(cellstr(contrast_name),cellstr(tissue_class_varName),num2cell(Time_varName),Folder_varName,...
+                                      cellstr(Fixative_varName),num2cell(Threshold_varName),...
+                                      num2cell(PercVolume_varName),num2cell(mean_values),num2cell(sd_values),...
+                                      num2cell(sem_values),num2cell(median_values),num2cell(mad_values),num2cell(sem_mad_values));
+        
+            cell_for_table_TS = [cell_for_table_TS;entry_to_append];
+            clearvars contrast_vol_anLR;
+        end
+    end
+    
+    clearvars Th_Map_anLR PercVolChange_anLR_TPMs;
+end
+
+if ~params.isTSavailable && params.tissue_class_analysis_only
+    disp('Table for tissue classes saved');
+    TableTissue = cell2table(cell_for_table_TS,"VariableNames",table_varNames);
+    save(fullfile(output_folder,[datestr(today,'yymmdd') '_TableSummaryMPMs_wTS.mat']),'TableTissue');
+    params.TStable = fullfile(output_folder,[datestr(today,'yymmdd') '_TableSummaryMPMs_wTS.mat']);
+end
+
+if params.tissue_class_analysis_only
+    params.folder_out = output_folder;
+    params.ListName_ForPlot= ["dGM","cGM","WM"];
+    params.ROI_analysed = 'wTS';
+    get_Figure_fromTable_FastMode(params.TStable,params);
+end
+
+end
