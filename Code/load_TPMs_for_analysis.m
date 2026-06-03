@@ -1,22 +1,52 @@
 function [anLR_masks, BrainMask] = load_TPMs_for_analysis(input_folder_segments)
+% Load tissue classes (c1-c5) and resample to MPM reference space if needed.
+% SynthSeg outputs 1 mm isotropic; MPM data is typically 0.8 mm. Uses the same
+% antsApplyTransforms identity reslice as Step 4 (apply_transform_optAnts).
 
-    cGM_nii = dir(fullfile(input_folder_segments,'c1*.nii.gz'));
-    wm_nii = dir(fullfile(input_folder_segments,'c2*.nii.gz'));
-    dGM_nii = dir(fullfile(input_folder_segments,'c3*.nii.gz'));
-    sol_nii = dir(fullfile(input_folder_segments,'c5*.nii.gz'));
+    timepoint_folder = fileparts(input_folder_segments);
+    ref_mpm = '';
+    ref_files = dir(fullfile(timepoint_folder,'optAntsLR*MTsat*.nii*'));
+    if isempty(ref_files)
+        ref_files = dir(fullfile(timepoint_folder,'optAntsLR*R1*.nii*'));
+    end
+    if isempty(ref_files)
+        ref_files = dir(fullfile(timepoint_folder,'optAntsLR*R2s*.nii*'));
+    end
+    if ~isempty(ref_files)
+        ref_mpm = fullfile(ref_files(1).folder, ref_files(1).name);
+    end
 
-    dGM_vol_nii = niftiinfo(fullfile(dGM_nii.folder,dGM_nii.name));
-    anLR_masks(:,:,:,1) = dGM_vol_nii.MultiplicativeScaling * ...
-             (double(niftiread(dGM_vol_nii)) + dGM_vol_nii.AdditiveOffset);
-    cGM_vol_nii = niftiinfo(fullfile(cGM_nii.folder,cGM_nii.name));
-    anLR_masks(:,:,:,2) = cGM_vol_nii.MultiplicativeScaling * ...
-              (double(niftiread(cGM_vol_nii)) + cGM_vol_nii.AdditiveOffset);
-    wm_vol_nii = niftiinfo(fullfile(wm_nii.folder,wm_nii.name)); 
-    anLR_masks(:,:,:,3) = wm_vol_nii.MultiplicativeScaling * ...
-             (double(niftiread(wm_vol_nii)) + wm_vol_nii.AdditiveOffset);
-    sol_vol_nii = niftiinfo(fullfile(sol_nii.folder,sol_nii.name));
-    anLR_masks(:,:,:,4) = sol_vol_nii.MultiplicativeScaling * ...
-             (double(niftiread(sol_vol_nii)) + sol_vol_nii.AdditiveOffset);
-    
+    cGM_nii = dir(fullfile(input_folder_segments,'c1*.nii*'));
+    wm_nii = dir(fullfile(input_folder_segments,'c2*.nii*'));
+    dGM_nii = dir(fullfile(input_folder_segments,'c3*.nii*'));
+    sol_nii = dir(fullfile(input_folder_segments,'c5*.nii*'));
+
+    tc_files = {fullfile(dGM_nii(1).folder,dGM_nii(1).name); ...
+                fullfile(cGM_nii(1).folder,cGM_nii(1).name); ...
+                fullfile(wm_nii(1).folder,wm_nii(1).name); ...
+                fullfile(sol_nii(1).folder,sol_nii(1).name)};
+
+    for c = 1:4
+        info = niftiinfo(tc_files{c});
+        vol = info.MultiplicativeScaling * (double(niftiread(info)) + info.AdditiveOffset);
+        if ~isempty(ref_mpm)
+            ref_info = niftiinfo(ref_mpm);
+            ref_size = ref_info.ImageSize(1:3);
+            if ~isequal(size(vol), ref_size)
+                tmp_out = fullfile(timepoint_folder, sprintf('_tmp_tc_reslice_%d.nii', c));
+                cmd = sprintf('antsApplyTransforms -d 3 -r "%s" -i "%s" -o "%s" -n NearestNeighbor', ...
+                    ref_mpm, tc_files{c}, tmp_out);
+                [st, msg] = system(cmd);
+                if st == 0 && exist(tmp_out, 'file')
+                    vol = double(niftiread(tmp_out));
+                    delete(tmp_out);
+                else
+                    warning('load_TPMs_for_analysis: antsApplyTransforms reslice failed: %s', msg);
+                end
+            end
+        end
+        anLR_masks(:,:,:,c) = vol;
+    end
+
     BrainMask = sum(anLR_masks,4) > 0.9;
 end

@@ -11,15 +11,53 @@ else
     mkdir(output_folder);
 end
 
-time_in_days = params.days.days_hh(params.time_tissue_indx);
-fixative_info = params.FixativeName.TissueFixative(params.time_tissue_indx);
-folder_info = params.folder_names;
+% Get analysis metadata - prefer from brain_config if available
+% This ensures consistency with config file
+if isfield(params, 'brain_config') && isstruct(params.brain_config)
+    try
+        metadata = get_analysis_metadata_from_config(params.brain_config, params.time_tissue_indx);
+        time_in_days = metadata.time_days;
+        fixative_info = metadata.fixative;
+        folder_info = metadata.folder_names;
+    catch ME
+        warning('Could not extract metadata from brain_config: %s. Using legacy params.', ME.message);
+        % Fallback to legacy params structure
+        time_in_days = params.days.days_hh(params.time_tissue_indx);
+        if iscell(params.FixativeName.TissueFixative)
+            fixative_info = params.FixativeName.TissueFixative(params.time_tissue_indx);
+        else
+            fixative_info = params.FixativeName.TissueFixative(params.time_tissue_indx);
+        end
+        folder_info = params.folder_names;
+    end
+else
+    % Fallback to legacy params structure
+    time_in_days = params.days.days_hh(params.time_tissue_indx);
+    if iscell(params.FixativeName.TissueFixative)
+        fixative_info = params.FixativeName.TissueFixative(params.time_tissue_indx);
+    else
+        fixative_info = params.FixativeName.TissueFixative(params.time_tissue_indx);
+    end
+    folder_info = params.folder_names;
+end
 
 cell_for_table_TS = [];
     
 disp('. Getting datasets...')
 disp('.. Getting all TPMs for MPMs in nLR space and estimating time-common TPMs.');
-[commonTissueClasses, BrainMask] = load_TPMs_for_analysis(fullfile(input_folder_list{1},'tissue_classes'));
+% Tissue classes (c1-c5) exist only in the in situ folder; find it
+tissue_folder = '';
+for i = 1:numel(input_folder_list)
+    tc = fullfile(input_folder_list{i}, 'tissue_classes');
+    if exist(tc, 'dir') && ~isempty(dir(fullfile(tc, 'c1*.nii*')))
+        tissue_folder = tc;
+        break;
+    end
+end
+if isempty(tissue_folder)
+    error('No tissue_classes folder with c1-c5 found. Tissue classes are written only for the in situ timepoint. Run step 4 first.');
+end
+[commonTissueClasses, BrainMask] = load_TPMs_for_analysis(tissue_folder);
 commonTissueClasses = reshape(commonTissueClasses,[],size(commonTissueClasses,4));
 ListName_ForTable_TS= ["dGM";"cGM";"WM";"CSF"]';
 

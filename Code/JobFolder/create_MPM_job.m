@@ -8,7 +8,12 @@ matlabbatch{2}.spm.tools.hmri.create_mpm.subj.output.outdir = '<UNDEFINED>';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.sensitivity.RF_us = '-';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b1input = '<UNDEFINED>';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b0input = '<UNDEFINED>';
-matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b1parameters.b1defaults = {'/home/lagos/Documents/MATLAB/spm12/toolbox/hMRI-toolbox/config/local/hmri_b1_local_exvivo_defaults.m'};
+% Get paths dynamically - paths variable must be set by calling function
+% If paths not set, try to get it from paths_config
+if ~exist('paths', 'var')
+    paths = paths_config();
+end
+matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b1parameters.b1defaults = {paths.hmri_b1_config};
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.raw_mpm.MT = '<UNDEFINED>';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.raw_mpm.PD = '<UNDEFINED>';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.raw_mpm.T1 = '<UNDEFINED>';

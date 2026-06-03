@@ -1,4 +1,4 @@
-function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison,TableFixative,params)
+function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TablePBS_All, TableFixative, params)
     
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
@@ -34,53 +34,85 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison,TableFi
             x_value_all_lastPFA(3:5) = x_value_all_lastPFA(2:4);
             x_value_all_lastPFA(2) = NaN;
 
+            pbsSubTable = TablePBS_All(ismember(TablePBS_All.("ROI"), tissue_name(tissue_indx)) & ...
+                                       ismember(TablePBS_All.("MPM-Contrast"), MPM_name(MPM_indx)), :);
+            pbsTimesAll = pbsSubTable.Time(~isnan(pbsSubTable.Median_Region));
+            xPBS_min = 4.85;
+            xPBS_max = 5.0;
+
             for brain_indx = [1,3:numel(brain_list)]
                 brain_name = brain_list(brain_indx);
                 
-                x_values = [x_value_all_lastPFA(brain_indx),5];
-                y_values(1,1) = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
+                x_lastPFA = x_value_all_lastPFA(brain_indx);
+                y_lastPFA = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
                                                                    ismember(TableLastPFAMeasured.("ROI"), tissue_name(tissue_indx)) & ...
                                                                    ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
-                y_values(1,2) = TableMediumComparison.Median_Region(ismember(TableMediumComparison.Brain_Name, brain_name) &...
-                                                                    ismember(TableMediumComparison.("ROI"), tissue_name(tissue_indx)) &...
-                                                                    ismember(TableMediumComparison.("MPM-Contrast"),MPM_name(MPM_indx)) &...
-                                                                    ismember(TableMediumComparison.Fixative,'PBS'));
-                if MPM_indx == 4
-                    y_values(1,1) = y_values(1,1)/TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
-                                                                                     ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ...
-                                                                                     ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
+                y_lastPFA = mean(y_lastPFA, 'omitnan');
 
-                    y_values(1,2) = y_values(1,2)./TableMediumComparison.Median_Region(ismember(TableMediumComparison.Brain_Name, brain_name) &...
-                                                                                       ismember(TableMediumComparison.("ROI"), 'CSF') &...
-                                                                                       ismember(TableMediumComparison.("MPM-Contrast"),MPM_name(MPM_indx)) &...
-                                                                                       ismember(TableMediumComparison.Fixative,'PBS'));
+                pbsBrain = pbsSubTable(ismember(pbsSubTable.Brain_Name, brain_name), :);
+                x_pbs = map_pbs_time_to_zoom_x(pbsBrain.Time, pbsTimesAll, xPBS_min, xPBS_max);
+                y_pbs = pbsBrain.Median_Region;
+
+                if MPM_indx == 4
+                    csf_lastPFA = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
+                        ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ...
+                        ismember(TableLastPFAMeasured.("MPM-Contrast"), MPM_name(MPM_indx)));
+                    y_lastPFA = y_lastPFA ./ mean(csf_lastPFA, 'omitnan');
+
+                    csfRows = TablePBS_All(ismember(TablePBS_All.Brain_Name, brain_name) & ...
+                        ismember(TablePBS_All.("ROI"), 'CSF') & ...
+                        ismember(TablePBS_All.("MPM-Contrast"), MPM_name(MPM_indx)), :);
+                    for pbs_i = 1:numel(y_pbs)
+                        csf_match = csfRows.Median_Region(abs(csfRows.Time - pbsBrain.Time(pbs_i)) < 1e-6);
+                        if ~isempty(csf_match)
+                            y_pbs(pbs_i) = y_pbs(pbs_i) ./ csf_match(1);
+                        else
+                            y_pbs(pbs_i) = y_pbs(pbs_i) ./ mean(csfRows.Median_Region, 'omitnan');
+                        end
+                    end
                 end
-                plot(x_values',y_values','--o','LineWidth',2,'DisplayName',brain_name); hold on;
+
+                y_pbs(isnan(y_pbs)) = [];
+                x_pbs(isnan(y_pbs)) = [];
+
+                if ~isempty(y_pbs)
+                    plot([x_lastPFA, x_pbs'], [y_lastPFA, y_pbs'], '--o', 'LineWidth', 2, 'DisplayName', brain_name);
+                    hold on;
+                else
+                    plot(x_lastPFA, y_lastPFA, '--o', 'LineWidth', 2, 'DisplayName', brain_name);
+                    hold on;
+                end
             end
-            xticks([x_value_all_lastPFA(~isnan(x_value_all_lastPFA))',5]); xticklabels([string(time_all_lastPFA)',"~ +9 d"]); xtickangle(45); hold on;
+
+            pbsTickTimes = unique(pbsTimesAll);
+            if isempty(pbsTickTimes)
+                pbsTickX = 5;
+                pbsTickLabels = "~ +9 d";
+            else
+                pbsTickX = map_pbs_time_to_zoom_x(pbsTickTimes, pbsTimesAll, xPBS_min, xPBS_max);
+                pbsTickLabels = string(round(pbsTickTimes, 1)) + " d";
+            end
+            xticks([x_value_all_lastPFA(~isnan(x_value_all_lastPFA))', pbsTickX]);
+            xticklabels([string(time_all_lastPFA(~isnan(x_value_all_lastPFA)))', pbsTickLabels]);
+            xtickangle(45);
+            hold on;
 
             LastPFAVals = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.("ROI"), tissue_name(tissue_indx)) & ...
                                                              ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
 
-            PBSMedianVals = TableMediumComparison.Median_Region(TableMediumComparison.("ROI") == tissue_name(tissue_indx) & ...
-                                                                ismember(TableMediumComparison.("MPM-Contrast"),MPM_name(MPM_indx)) & ...
-                                                                ismember(TableMediumComparison.Fixative,'PBS'));
+            [PBSMedianVals, pbsTimeSpreadPlot] = get_all_pbs_mpm_values(pbsSubTable, TableMediumComparison, tissue_name(tissue_indx), MPM_name(MPM_indx));
             
             if MPM_indx == 4
                LastPFAVals = LastPFAVals./TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ...
                                                                              ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
-
-               PBSMedianVals = PBSMedianVals./TableMediumComparison.Median_Region(ismember(TableMediumComparison.("ROI"), 'CSF') & ...
-                                                                                  ismember(TableMediumComparison.("MPM-Contrast"),MPM_name(MPM_indx)) & ...
-                                                                                  ismember(TableMediumComparison.Fixative,'PBS'));
             end
 
             LastPFAVals(isnan(LastPFAVals)) = [];
-            PBSMedianVals(isnan(PBSMedianVals)) = [];
             
             errorbarxy(4.5,mean(LastPFAVals),0.2,std(LastPFAVals),{'sc','c','c'}); hold on;
-            errorbar(5,mean(PBSMedianVals),std(PBSMedianVals),'o','Color',[0.6350, 0.0780, 0.1840],'LineWidth',3,...
-                'DisplayName','Mean (+ sd.) hydration ex vivo (Brain 1-6)'); hold on;
+            if ~isempty(PBSMedianVals)
+                errorbarxy(5, mean(PBSMedianVals), pbsTimeSpreadPlot, std(PBSMedianVals), {[0.6350, 0.0780, 0.1840]}); hold on;
+            end
             xline(4.75,'Label','Last fixation to hydration','FontSize',10,'FontWeight','bold');
             xlim([4.25,5.05]); grid minor; box off;  
         end
@@ -106,4 +138,58 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison,TableFi
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos))
     exportgraphics(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_LastPFA_Hydration_Comparison_perSpecimen.png']),'Resolution',300);
+end
+
+function xPBS = map_pbs_time_to_zoom_x(pbsTimes, pbsTimesAll, xMin, xMax)
+    pbsTimes = pbsTimes(:);
+    refTimes = pbsTimesAll(:);
+    refTimes = refTimes(~isnan(refTimes));
+    if isempty(refTimes)
+        xPBS = mean([xMin, xMax]) * ones(size(pbsTimes));
+        return;
+    end
+    tMin = min(refTimes);
+    tMax = max(refTimes);
+    if tMax == tMin
+        xPBS = mean([xMin, xMax]) * ones(size(pbsTimes));
+    else
+        xPBS = xMin + (pbsTimes - tMin) / (tMax - tMin) * (xMax - xMin);
+    end
+end
+
+function [pbsVals, xSpreadPlot] = get_all_pbs_mpm_values(pbsSubTable, TableMediumComparison, tissue_roi, mpm_contrast)
+
+    pbsVals = pbsSubTable.Median_Region;
+    pbsTimes = pbsSubTable.Time;
+    valid = ~isnan(pbsVals);
+    pbsVals = pbsVals(valid);
+    pbsTimes = pbsTimes(valid);
+
+    if strcmp(mpm_contrast, 'A')
+        csfVals = TableMediumComparison.Median_Region(ismember(TableMediumComparison.("ROI"), 'CSF') & ...
+            ismember(TableMediumComparison.("MPM-Contrast"), mpm_contrast) & ...
+            ismember(TableMediumComparison.Fixative, 'PBS'));
+        csfVals = csfVals(~isnan(csfVals));
+        if numel(csfVals) == numel(pbsVals)
+            pbsVals = pbsVals ./ csfVals;
+        elseif ~isempty(csfVals)
+            pbsVals = pbsVals ./ mean(csfVals, 'omitnan');
+        end
+    end
+
+    xSpreadPlot = pbs_time_spread_to_plot_units(pbsTimes);
+end
+
+function xSpreadPlot = pbs_time_spread_to_plot_units(pbsTimes)
+    pbsTimes = pbsTimes(:);
+    if isempty(pbsTimes)
+        xSpreadPlot = 0.05;
+        return;
+    end
+    tRange = max(pbsTimes) - min(pbsTimes);
+    if tRange > 0
+        xSpreadPlot = min(0.25, max(0.05, tRange * (0.2 / 30)));
+    else
+        xSpreadPlot = 0.05;
+    end
 end

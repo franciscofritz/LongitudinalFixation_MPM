@@ -7,6 +7,9 @@ function create_MPM(folder_list,folder_list_out,params)
 % Create hMRI maps: PD images - cfg_files
 % Create hMRI maps: T1 images - cfg_files
 
+% Get paths from configuration
+paths = paths_config();
+
 nrun = numel(folder_list);
 if isfield(params,'jobpath')
     jobfile = params.jobpath;
@@ -21,11 +24,17 @@ spm('defaults', 'FMRI');
 % FJv25: Denoising is mandatory, therefore the B0-B1 nii files are
 % recovered from the original folder.
 for indx_folder = 1:numel(folder_list)
+    % #region agent log
+    debug_log('create_MPM.m:26', 'Finding MPM input files', struct('folder_idx', indx_folder, 'original_folder', params.originalNiiFolder{indx_folder}), 'C', 'run1');
+    % #endregion
     B1dat = dir(fullfile(params.originalNiiFolder{indx_folder},'mfc_seste_b1map_v1e*','s*.nii'));
     B0dat = dir(fullfile(params.originalNiiFolder{indx_folder},'gre_field_map3mmfilterM_00*','s*.nii'));    
     mtwdat = dir(fullfile(folder_list{indx_folder},'mfc_3dflash_v1kMT*','Lcpca*.nii'));
     pdwdat = dir(fullfile(folder_list{indx_folder},'mfc_3dflash_v1kPD*','Lcpca*.nii'));
     t1wdat = dir(fullfile(folder_list{indx_folder},'mfc_3dflash_v1kT1*','Lcpca*.nii'));
+    % #region agent log
+    debug_log('create_MPM.m:31', 'MPM files found', struct('B1_count', numel(B1dat), 'B0_count', numel(B0dat), 'mtw_count', numel(mtwdat), 'pdw_count', numel(pdwdat), 't1w_count', numel(t1wdat)), 'C', 'run1');
+    % #endregion
 
     if ~exist(folder_list_out{indx_folder},'dir')
         mkdir(folder_list_out{indx_folder});
@@ -35,7 +44,7 @@ for indx_folder = 1:numel(folder_list)
         mkdir(params.copydata_destination{indx_folder});
     end
 
-    inputs{1, indx_folder} = {'/home/lagos/Documents/MATLAB/spm12/toolbox/hMRI-toolbox/config/local/hmri_local_exvivo_defaults.m'}; % Configure toolbox: Customised - cfg_files
+    inputs{1, indx_folder} = {paths.hmri_config}; % Configure toolbox: Customised - cfg_files
     inputs{2, indx_folder} = folder_list_out(indx_folder); % Create hMRI maps: Output directory - cfg_files
     inputs{3, indx_folder} = fullfile({B1dat.folder},{B1dat.name})'; % Create hMRI maps: B1 input - cfg_files
     inputs{4, indx_folder} = fullfile({B0dat.folder},{B0dat.name})'; % Create hMRI maps: B0 input - cfg_files
@@ -44,8 +53,13 @@ for indx_folder = 1:numel(folder_list)
     inputs{7, indx_folder} = fullfile({t1wdat.folder},{t1wdat.name})'; % Create hMRI maps: T1 images - cfg_files
 end
 
+% Load and fix job paths once (same job file for all runs)
+% Get the fixed batch structure
+fixed_batch = load_and_fix_job_paths(jobs{1});
+
+% Run jobs with fixed paths
 parfor indx_job = 1:nrun
-    spm_jobman('run', jobs{indx_job}, inputs{:,indx_job});
+    spm_jobman('run', fixed_batch, inputs{:,indx_job});
 end
 % Somehow an overhead of the folders ocurrs due to the par-for, 
 % the "for-loop" is performed again.

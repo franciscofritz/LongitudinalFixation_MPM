@@ -9,15 +9,26 @@ else
     for indx_folder = 1:numel(path_R2sE_maps)
         disp(['Detecting bubbles for measurement ' params.folder_names{indx_folder} ' for nLR space']);
 
-        R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'optAntsLR*_ReEstimated_R2s.nii'));
+        R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'anLR*_ReEstimated_R2s.nii'));
+        if isempty(R2sE_anLR_file)
+            R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'optAntsLR*_ReEstimated_R2s.nii'));
+        end
         
         if isempty(R2sE_anLR_file)
-            R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'optAntsLR*_ReEstimated_R2s*.nii.gz'));
-            gunzip(fullfile(R2sE_anLR_file.folder,R2sE_anLR_file.name));
-            R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'optAntsLR*_ReEstimated_R2s*.nii'));
+            R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'anLR*_ReEstimated_R2s*.nii.gz'));
+            if isempty(R2sE_anLR_file)
+                R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'optAntsLR*_ReEstimated_R2s*.nii.gz'));
+            end
+            if ~isempty(R2sE_anLR_file)
+                gunzip(fullfile(R2sE_anLR_file(1).folder,R2sE_anLR_file(1).name));
+            end
+            R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'anLR*_ReEstimated_R2s*.nii'));
+            if isempty(R2sE_anLR_file)
+                R2sE_anLR_file = dir(fullfile(path_R2sE_maps{indx_folder},'optAntsLR*_ReEstimated_R2s*.nii'));
+            end
         end
 
-        R2sE_anLR_nii = niftiinfo(fullfile(R2sE_anLR_file.folder,R2sE_anLR_file.name));
+        R2sE_anLR_nii = niftiinfo(fullfile(R2sE_anLR_file(1).folder,R2sE_anLR_file(1).name));
         R2sE_anLR_Vol = R2sE_anLR_nii.MultiplicativeScaling * ...
             (double(niftiread(R2sE_anLR_nii)) + R2sE_anLR_nii.AdditiveOffset);
         %-FJv22(12.01): Otsu's approach

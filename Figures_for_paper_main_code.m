@@ -1,11 +1,10 @@
 %% Code for making figures 
 % -FJv21(20.04): Run this piece of code IF the brains are analysed and
 % ready to go. It requires a new loading of the datasets.
-
 clear; close all; clc;
 % FJ: Assuming that SPM is NOT loaded, it is necessary to include it here!
 %addpath(genpath(fullfile(pwd,'spm12_sia-online')));
-addpath(genpath(fullfile(pwd,'Skripte')));
+addpath(genpath(fullfile(pwd,'Code')));
 % global pathes and names
 
 params.GetSubfolder_List = 1;

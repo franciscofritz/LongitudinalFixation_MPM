@@ -1,0 +1,59 @@
+function get_figure_CSF_mediumComparison(TableMediumComparison_CSF,params)
+
+T = TableMediumComparison_CSF;
+
+% 1) Keep only CSF rows
+T = T(strcmp(T.ROI, 'CSF'), :);
+
+% 3) Create figure
+fig_handle = figure;
+set(fig_handle,get_default_figure_settings());
+plot_pos = [200 200 1000 1000];
+set(gcf,'Position',plot_pos);
+t = tiledlayout(2,2);
+t.TileSpacing = "loose";
+t.Padding = "tight";
+t.TileIndexing = "rowmajor";
+
+list_brains = unique(T.Brain_Name);
+colour_list = brewermap(numel(list_brains),'Dark2');
+
+for i = 1:numel(params.MPM_name)
+    ax(i) = nexttile(t);
+
+    indx_boxplot = ismember(T.("MPM-Contrast"),params.MPM_name{i}) & ~ismember(T.("Brain_Name"),list_brains{2});
+    % ---- Boxplot ----
+    mpm_values = T.Median_Region(indx_boxplot);
+    fixative_values = T.Fixative(indx_boxplot);
+    boxplot(ax(i),mpm_values, fixative_values);
+    hold on;
+
+    for brain_indx = 1:numel(list_brains)
+        if brain_indx == 2
+            continue;
+        end
+        indx_scatter = indx_boxplot & ismember(T.("Brain_Name"),list_brains{brain_indx});
+        scatter(ax(i), [1,2], T.Median_Region(indx_scatter), 50, 'filled', ...
+                'ColorVariable', colour_list(brain_indx,:),... 
+                'MarkerFaceAlpha', 0.8); hold on;
+    end
+    switch i
+        case {1,2}
+            ax(i), ylabel([params.MPM_name{i} ' [1/s]']);
+        case 3
+            ax(i), ylabel([params.MPM_name{i} ' [p.u.]']);
+        case 4
+            ax(i), ylabel([params.MPM_name{i} ' []']);
+    end
+
+    ax(i), grid minor; box off;
+end
+
+leg = legend(list_brains([1,3:5])',"Orientation","horizontal");
+leg.Layout.Tile = 'south';
+set(findobj(gcf,'Position',plot_pos));
+set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
+% Export
+print(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_ComparisonCSF_LastPFA_PBS.svg']),'-dsvg');
+
+end

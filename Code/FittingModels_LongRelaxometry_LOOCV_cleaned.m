@@ -11,6 +11,7 @@ function [table_all_results, function_all_fitted] = ...
     
     raw_table = [];     
     for fit_index = 1:numel(ydata_cell)
+        disp(['Fitting the MPM fit index: ' num2str(fit_index)]);
         xdata = xdata_cell{fit_index};
         ydata = ydata_cell{fit_index};
         BrainList = params.Brain_names_LLOC{fit_index};
@@ -25,13 +26,19 @@ function [table_all_results, function_all_fitted] = ...
                 ydata(xdata == 0,:) = [];
                 BrainList(xdata == 0) = [];
                 xdata(xdata == 0) = [];
+
+                % Check also for NaN values
+                xdata(isnan(ydata(:,1))) = [];
+                BrainList(isnan(ydata(:,1))) = [];
+                ydata(isnan(ydata(:,1)),:) = [];
             end
         end
     
         for tissue_indx = 1:size(ydata,2)
             Tissue = params.Tissue_Classes(tissue_indx);
                 
-            for model_indx = 1:3
+            for model_indx = 1:4
+                disp(['Fitting model number #' num2str(model_indx-1)]);
                 [fun_type,initial_x,nparams,model_name,lb,ub,options] = get_model(model_indx);
                 
                 unique_brain = unique(BrainList);
@@ -127,6 +134,11 @@ function [fun_type,initial_x,nparams,model_name,lb,ub,options] = get_model(model
             initial_x = [1 1 0.5 0 0.5];
             nparams = 5;
             model_name = "DES_M2_model";
+        case 3 % null model
+            fun_type = @(b,x) b .* ones(numel(x),1);
+            initial_x = 2;
+            nparams = 1;
+            model_name = "NULL_M3_model";
     end
     
     lb = zeros(nparams,1);

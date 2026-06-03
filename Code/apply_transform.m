@@ -18,31 +18,57 @@ if ~isfield(params,'Matrix_Transformation')
     error('Transformation matrices not available, code stops here!');
 else
     if ischar(params.Matrix_Transformation) || isstring(params.Matrix_Transformation)
+        % Legacy: load from file
         load(params.Matrix_Transformation);
         if exist('Mat','var')
-            if size(Mat,1) == numel(folder_list) || size(Mat,2) == numel(folder_list)
-                Mat_to_use = Mat;
-            elseif size(Mat,1) == numel(folder_list)-1 || size(Mat,2) == numel(folder_list)-1
-                Mat_to_use = [eye(4);Mat];
-            elseif size(Mat,1) == numel(folder_list)+1 || size(Mat,2) == numel(folder_list)+1
-                Mat_to_use = Mat(2:end);
-            else
-                error('At least 2 less/1 more transformation matrices than time points');
-            end
+            Mat_input = Mat;
         elseif exist('mat','var')
-            if size(mat,1) == numel(folder_list) || size(mat,2) == numel(folder_list)
-                Mat_to_use = mat;
-            elseif size(mat,1) == numel(folder_list)-1 || size(mat,2) == numel(folder_list)-1
-                Mat_to_use = [eye(4);mat];
-            else
-                error('At least 2 less/1 more transformation matrices than time points');
-            end
+            Mat_input = mat;
         else
             error('Wrong name of the cell variable in manual_transformation.mat');
         end
     elseif isnumeric(params.Matrix_Transformation) || iscell(params.Matrix_Transformation)
-        Mat_to_use = params.Matrix_Transformation;
+        % Direct cell array or numeric
+        Mat_input = params.Matrix_Transformation;
+    else
+        error('Invalid Matrix_Transformation format');
     end
+    
+    % Handle size mismatches (can be n, n-1, or n+1 folders)
+    if iscell(Mat_input)
+        num_mats = length(Mat_input);
+    else
+        num_mats = size(Mat_input, 1);
+    end
+    
+    num_folders = numel(folder_list);
+    
+    if num_mats == num_folders
+        Mat_to_use = Mat_input;
+    elseif num_mats == num_folders - 1
+        % First folder uses identity, rest use provided matrices
+        if iscell(Mat_input)
+            Mat_to_use = [{eye(4)}; Mat_input(:)];
+        else
+            Mat_to_use = [{eye(4)}; num2cell(Mat_input, 2)];
+        end
+    elseif num_mats == num_folders + 1
+        % Skip first matrix
+        if iscell(Mat_input)
+            Mat_to_use = Mat_input(2:end);
+        else
+            Mat_to_use = Mat_input(2:end, :);
+        end
+    else
+        error('Transformation matrices (%d) must match number of folders (%d), or be %d-1 or %d+1', ...
+            num_mats, num_folders, num_folders, num_folders);
+    end
+    
+    % Ensure cell format for indexing
+    if ~iscell(Mat_to_use) && isnumeric(Mat_to_use)
+        Mat_to_use = num2cell(Mat_to_use, 2);
+    end
+    
     disp('. Manual transformation matrices loaded.');
 end
 

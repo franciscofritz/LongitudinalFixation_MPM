@@ -4,11 +4,17 @@ function [params_struct_pipeline, params_struct_video] = retrieve_params_pipelin
 % step of the longitudinal coregistration of the ex vivo brains
 % (params_struct_pipeline) and the parameters needed to create the
 % corresponding video (params_struct_video)
-spm_path = fullfile('/home/lagos/Documents/MATLAB/spm12/');
+%
+% Uses paths_config() to get all paths dynamically
+
+% Get all paths from configuration
+paths = paths_config();
+
+spm_path = paths.spm_path;
 params_struct_pipeline = [];
 params_struct_video = [];
 
-path_code_jobfile = fullfile(pwd,'Code','JobFolder');
+path_code_jobfile = paths.job_folder;
 
 % Some setups for video creation
 clim_for_videos = {[0,4];[0,5];[0,40];[0,20000];[0,20]};
@@ -34,6 +40,8 @@ switch step_number
         params_struct_pipeline.ReEstimateR2sError = 1; %Given the new hMRI toolbox version, this parameter must be recalculated from scratch.
         params_struct_pipeline.copydata_destination = fullfile(pthout,path_names{3},MPMoutname);
         params_struct_pipeline.originalNiiFolder = fullfile(fileparts(pthout),'Nii_MPM',MPMoutname);
+        % Store paths for job files
+        params_struct_pipeline.paths = paths;
 
         params_struct_video.mode = 1;
         params_struct_video.loop = 1:5;
@@ -44,63 +52,69 @@ switch step_number
         params_struct_video.prefix_vol = repmat({'^s.*'},numel(P_name),1);
         params_struct_video.is_segment = 0; % This bool is created to rename the videofile accordingly
     
-    case 1.5 % Threshold MPMs and bias field removal for A
+    case 2 % Apply rigid transformations to all MPM maps
+        % Use brain config for transformation matrices (config file MUST exist)
+        brain_path = fileparts(pthout);
+        brain_config = load_brain_config(brain_path);
+        if brain_config.has_transformations
+            params_struct_pipeline.Matrix_Transformation = brain_config.transformation_matrices;
+        else
+            % Fallback to file path if no transformations in config
+            params_struct_pipeline.Matrix_Transformation = fullfile(brain_path,'manual_transformation.mat');
+        end
+        params_struct_pipeline.jobpath = {fullfile(path_code_jobfile,'apply_transform_job.m')};
+        params_struct_pipeline.force_identity = false;  % Can be overridden if needed
+    
+    case 3 % Threshold MPMs and bias field removal for A
         params_struct_pipeline.jobpath = {fullfile(path_code_jobfile,'get_AmapBiasCorrected_and_BrainMasked_job.m')};
         params_struct_pipeline.MPM_names = P_MPM;
         params_struct_pipeline.file_name = {all_timepoints.name}';
-
-        params_struct_pipeline.Matrix_Transformation = fullfile(fileparts(pthout),'manual_transformation.mat');
-        params_struct_pipeline.jobpath_transform = {fullfile(path_code_jobfile,'apply_transform_job.m')};
+        
+        % Note: Transformations are now applied in step 2, so no transformation logic needed here
+        
+        % Synthseg options for brain masking (with sensible defaults)
+        params_struct_pipeline.synthseg_options = struct();
+        params_struct_pipeline.synthseg_options.synthseg_cmd = 'mri_synthseg';  % Default, can be overridden
+        params_struct_pipeline.synthseg_options.exclude_csf = true;
+        params_struct_pipeline.synthseg_options.num_threads = 8;
+        params_struct_pipeline.synthseg_options.use_robust = true;
+        params_struct_pipeline.synthseg_options.use_ct_mode = false;
+        params_struct_pipeline.synthseg_options.verbose = false;  % Set to true for detailed output
+        params_struct_pipeline.synthseg_options.additional_flags = '';
+        
+        % Auto-detect ex vivo from brain_config (will be done in run_synthseg_for_brain_mask)
+        % Gap filling options for ex vivo data
+        params_struct_pipeline.synthseg_options.fill_cerebellum_gaps = true;
+        params_struct_pipeline.synthseg_options.dilation_radius = 4;
+        params_struct_pipeline.synthseg_options.intensity_range_expansion = 0.2;
                       
         params_struct_video.mode = 1;
         params_struct_video.loop = 1:5;
         params_struct_video.name_loop = P_MPM;
         params_struct_video.file_name = P_name;
-        params_struct_video.step_file_name = 'ResultStep1p5_ThresholdMPMs';
+        params_struct_video.step_file_name = 'ResultStep3_ThresholdMPMs';
         params_struct_video.clim = clim_for_videos;
         params_struct_video.prefix_vol = repmat({'^th'},numel(P_name),1);
         params_struct_video.is_segment = 0; % This bool is created to rename the videofile accordingly
 
-    case 2 % ants registration of the MPM maps
-        params_struct_pipeline.force_identity = 0;
-        params_struct_pipeline.Matrix_Transformation = fullfile(fileparts(pthout),'manual_transformation.mat');
-        params_struct_pipeline.jobpath = {fullfile(path_code_jobfile,'apply_transform_job.m')};
-        params_struct_pipeline.copydata = 0;
-        params_struct_pipeline.copydata_destination = fullfile(pthout,path_names{5},MPMoutname);
-        params_struct_pipeline.MPM_names = P_MPM;
-        params_struct_pipeline.file_name = P_name;
-        params_struct_pipeline.folder_ants_template = fullfile(pthout,'250515_antsTemplate');
-        params_struct_pipeline.folder_masking_preAnts = fullfile(pthout,'250515_MaskingForANTsTemplate');
-        %Manual registration is the only step in which data will not be
-        %removed. This is because from this point on the header will be
-        %modified in the following steps and it is necessary to have a
-        %back-up in case things go wrong.
-
-        %18.01.2021: VideoSetup here
-        params_struct_video.mode = 1;
-        params_struct_video.loop = 1:4;
-        params_struct_video.name_loop = P_MPM;
-        params_struct_video.file_name = P_name;
-        params_struct_video.step_file_name = 'ResultStep2_ManualReg';
-        params_struct_video.clim = clim_for_videos;
-        params_struct_video.prefix_vol = repmat({'^trth.*'},numel(P_name),1);
-        params_struct_video.is_segment = 0; % This bool is created to rename the videofile accordingly
-
-    case 2.5 % ants registration of the MPM maps
+    case 4 % ANTs template creation and registration (Step 4; Manual registration merged and removed)
+        % Input: ThresholdMPM (path_names{4}). Output: TissueReg (path_names{9}).
+        % apply_transform_optAnts; modelbuild/dbm from CoBrALab run externally.
+        params_struct_pipeline.synthseg_tissue_basename = false;  % true: use cleaned MTsat filename as basename for c1-c5
+        params_struct_pipeline.force_insitu_registration = false;  % true: re-run mri_synthseg + antsRegistrationSyN even if output exists
         params_struct_pipeline.jobpath_segmentation = {fullfile(path_code_jobfile,'get_segmentation_from_anLRTemplate_job.m')};
-        params_struct_pipeline.output_folder = path_names{8};
+        params_struct_pipeline.output_folder = path_names{9};
 
-        %18.01.2021: VideoSetup here
         params_struct_video.mode = 1;
         params_struct_video.loop = 1:4;
         params_struct_video.name_loop = P_MPM;
         params_struct_video.file_name = P_name;
-        params_struct_video.step_file_name = 'ResultStep2_ManualReg';
+        params_struct_video.step_file_name = 'ResultStep4_ANTsTemplate';
         params_struct_video.clim = clim_for_videos;
         params_struct_video.prefix_vol = repmat({'^trth.*'},numel(P_name),1);
-        params_struct_video.is_segment = 0; % This bool is created to rename the videofile accordingly
+        params_struct_video.is_segment = 0;
 
-    case 3 % Segmentation and after longitudinal coregistration 
+    case 5 % Segmentation and longitudinal coregistration (SPM) 
         params_struct_pipeline.autoalign_job = {fullfile(path_code_jobfile,'batch_autoaligne_job.m')};
         params_struct_pipeline.segmentation_job = {fullfile(path_code_jobfile,'batch_seg_job.m')};
         params_struct_pipeline.resampling_job = {fullfile(path_code_jobfile,'batch_resample_job.m')};
@@ -127,101 +141,64 @@ switch step_number
 %         params_struct_video.is_segment = 1; % This bool is created to rename the videofile accordingly
 %         params_struct_video.isfibres = 0;
     
-    case 4 % Coregistration of the WM fibres and dGM regions into the longitudinal-coregistered brains
-        % Templeates from Atlases must be copied.
-        disp('*****Copying WM fibre atlas from Code/Atlases into Brain folder*****');
-        if ~exist(fullfile(pthout,secondary_path_names{2}),'dir')
-            mkdir(fullfile(pthout,secondary_path_names{2}));
-        else
-            disp('*****Copy of the WM fibre atlas already exists, therefore it is being cleaned up*****');
-            rmdir(fullfile(pthout,secondary_path_names{2}),'s');
-            mkdir(fullfile(pthout,secondary_path_names{2}));
+    case 6 % Analysis and data summary (Step 6; was Step 7 before merging Step 4 into Step 5)
+        % Use brain_config.mat for all metadata. Find latest YYMMDD_TissueReg
+        % (e.g. 260108, then 250515) and load analysis files from there.
+        brain_path = fileparts(pthout);
+        brain_config = load_brain_config(brain_path);
+
+        % Pick latest TissueReg folder by YYMMDD
+        [tissue_reg_folder, tissue_reg_yyymmdd] = get_latest_tissue_reg_folder(brain_path);
+        if isempty(tissue_reg_folder)
+            error('Step 6: No *_TissueReg folder found in %s. Run step 4 first.', brain_path);
         end
-        copyfile(fullfile(fileparts(path_code_jobfile),'Atlases','ICBM_Wmpm','JHU1mm','JHU-*.nii'),...
-                 fullfile(pthout,secondary_path_names{2}));
-        copyfile(fullfile(fileparts(path_code_jobfile),'Atlases','ICBM_Wmpm','ALL_JHU_DTI_based_white_matter_atlases','JHU-ICBM-T2-1mm.nii'),...
-                 fullfile(pthout,secondary_path_names{2}));
+        tissue_reg_path = fullfile(brain_path, tissue_reg_folder);
+        fprintf('Step 6: Using TissueReg folder %s\n', tissue_reg_folder);
 
-        disp('*****Copying dGM atlas from Code/Atlases into Brain folder*****');
-        if ~exist(fullfile(pthout,secondary_path_names{3}),'dir')
-            mkdir(fullfile(pthout,secondary_path_names{3}));
-        else
-            disp('*****Copy of the dGM atlas already exists, therefore it is being cleaned up*****');
-            rmdir(fullfile(pthout,secondary_path_names{3}),'s');
-            mkdir(fullfile(pthout,secondary_path_names{3}));
+        % Create YYMMDD_Analysis folder with same date as TissueReg
+        analysis_folder_name = [tissue_reg_yyymmdd '_Analysis'];
+        analysis_folder_path = fullfile(brain_path, analysis_folder_name);
+        if ~exist(analysis_folder_path, 'dir')
+            mkdir(analysis_folder_path);
+            fprintf('Step 6: Created Analysis folder %s\n', analysis_folder_name);
         end
-    
-        copyfile(fullfile(fileparts(path_code_jobfile),'Atlases','MASSP2021_Atlas','massp2021*.nii'),...
-                 fullfile(pthout,secondary_path_names{3}));
-        copyfile(fullfile(spm_path,'canonical','avg305T1.nii'),...
-                 fullfile(pthout,secondary_path_names{3}));
+        params_struct_pipeline.analysis_folder = analysis_folder_path;
+        params_struct_pipeline.tissue_reg_path = tissue_reg_path;
+        params_struct_pipeline.tissue_reg_folder = tissue_reg_folder;
 
-        params_struct_pipeline.jobpath = {fullfile(path_code_jobfile,'get_anLR_regions_job.m')};
-        params_struct_pipeline.deformation_folder = fullfile(fileparts(pthout),path_names{4});
-        params_struct_pipeline.file_name = P_name;
-        
-        params_struct_video{1,1}.mode = 3;
-        params_struct_video{1,1}.loop = 1:6;
-        params_struct_video{1,1}.name_loop = '_fibre';
-        params_struct_video{1,1}.file_name = {'cc';'cing';'slf';'sfof';'ptr';'uf'};
-        params_struct_video{1,1}.step_file_name = 'ResultStep6_LongMaskFibres';
-        params_struct_video{1,1}.clim = clim_for_videos;
-        params_struct_video{1,1}.prefix_vol = '^normLongReg_.*';
-        params_struct_video{1,1}.isfibres = 1;
-        params_struct_video{1,1}.is_segment = 1; % This bool is created to rename the videofile accordingly
-
-        params_struct_video{1,2}.mode = 3;
-        params_struct_video{1,2}.name_loop = '_GMsegments';
-        params_struct_video{1,2}.file_name = {'avg-gpe_merged',...
-                                              'avg-gpi_merged',...
-                                              'avg-rn_merged',...
-                                              'avg-sn_merged',...
-                                              'avg-stn_merged',...
-                                              'avg-amg_merged',...
-                                              'avg-cl_merged',...
-                                              'avg-ic_merged',...
-                                              'avg-pag_merged',...
-                                              'avg-ppn_merged'};
-        params_struct_video{1,2}.loop = 1:numel(params_struct_video{1,2}.file_name);
-        params_struct_video{1,2}.step_file_name = 'ResultStep6_LongMaskGMSegments';
-        params_struct_video{1,2}.clim = clim_for_videos;
-        params_struct_video{1,2}.prefix_vol = '^normLongReg_massp2021.*'; 
-        params_struct_video{1,2}.isfibres = 1;
-        params_struct_video{1,2}.is_segment = 1; 
-
-    case 5
-        Previous_table = dir(fullfile(fileparts(pthout),path_names{10},'*_TableSummary*.mat'));
+        Previous_table = dir(fullfile(tissue_reg_path,'*_TableSummary*.mat'));
         params_struct_pipeline.isTSavailable = 0;
-        params_struct_pipeline.isWMavailable = 0;
-        params_struct_pipeline.isdGMavailable = 0;
 
-        if contains({Previous_table.name},'wTS')
+        if ~isempty(Previous_table) && any(contains({Previous_table.name},'wTS'))
             disp('Table summary for tissue class exists. It will be loaded');
-            TStable_file = dir(fullfile(fileparts(pthout),path_names{10},'*_TableSummaryMPMs_wTS*.mat'));
-            params_struct_pipeline.TStable = fullfile(TStable_file(end).folder,TStable_file(end).name);
-            params_struct_pipeline.isTSavailable = 1;
-        end
-
-        if contains({Previous_table.name},'wWMfibres')
-            disp('Table summary for white fibres exists. It will be loaded');
-            WMtable_file = dir(fullfile(fileparts(pthout),path_names{10},'*_TableSummaryMPMs_wWMfibres*.mat'));
-            params_struct_pipeline.WMtable = fullfile(WMtable_file(end).folder,WMtable_file(end).name);
-            params_struct_pipeline.isWMavailable = 1;
-        end
-
-        if contains({Previous_table.name},'wdGMregions')
-            disp('Table summary for deep grey matter regions exists. It will be loaded');
-            dGMtable_file = dir(fullfile(fileparts(pthout),path_names{10},'*_TableSummaryMPMs_wdGMregions*.mat'));
-            params_struct_pipeline.dGMtable = fullfile(dGMtable_file(end).folder,dGMtable_file(end).name);
-            params_struct_pipeline.isdGMavailable = 1;
+            TStable_file = dir(fullfile(tissue_reg_path,'*_TableSummaryMPMs_wTS*.mat'));
+            if ~isempty(TStable_file)
+                params_struct_pipeline.TStable = fullfile(TStable_file(end).folder,TStable_file(end).name);
+                params_struct_pipeline.isTSavailable = 1;
+            end
         end
 
         params_struct_pipeline.folder_names = P_name';
-        params_struct_pipeline.days = load(fullfile(fileparts(pthout),'timepoints_brain.mat'),"days_hh");
-        params_struct_pipeline.tmp_path_bubbles = fullfile(pthout,secondary_path_names{5});
+
+        % Extend brain config with analysis folder info (uses latest TissueReg)
+        brain_config = extend_brain_config_for_analysis(brain_path, tissue_reg_folder);
+        
+        % Create compatible structure for days
+        params_struct_pipeline.days = struct('days_hh', brain_config.days_hh);
+        
+        % Create compatible structure for fixative
+        if iscell(brain_config.fixative)
+            params_struct_pipeline.FixativeName = struct('TissueFixative', {brain_config.fixative});
+        else
+            params_struct_pipeline.FixativeName = struct('TissueFixative', brain_config.fixative);
+        end
+        
+        % Pass brain_config to analysis function for table creation
+        params_struct_pipeline.brain_config = brain_config;
+        
+        params_struct_pipeline.tmp_path_bubbles = fullfile(pthout,secondary_path_names{3});
         [~, f] = fileparts(fileparts(pthout)); % Retrieve brain name for table's filename.
         params_struct_pipeline.brain_name = f;
-        params_struct_pipeline.FixativeName = load(fullfile(fileparts(pthout),"TissueFixativeNames.mat"),"TissueFixative");
         params_struct_pipeline.MPM_names = P_MPM;
         params_struct_pipeline.segments_for_shrinkage_estimation = fullfile(pthout,path_names{6},P_name','AutoReorient');
         %params_struct_pipeline.wrap_folder = fullfile(fileparts(pthout),path_names{3},P_name');
@@ -232,7 +209,7 @@ switch step_number
         params_struct_video.loop = 1;
         params_struct_video.name_loop = {'_R2s_OLS'};
         params_struct_video.file_name = P_name;
-        params_struct_video.step_file_name = [datestr(today,'yymmdd') '_ResultStep7_BubbledMasked_data'];
+        params_struct_video.step_file_name = [datestr(today,'yymmdd') '_ResultStep6_BubbledMasked_data'];
         params_struct_video.clim = {[0,100],[0,100]};
         params_struct_video.prefix_vol = {'^rtrth.*'; repmat({'^aLR.*'},numel(P_name)-1,1)};
 end

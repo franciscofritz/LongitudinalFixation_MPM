@@ -12,9 +12,15 @@ inputs = cell(4, nrun);
 spm('defaults', 'FMRI');
 
 for indx_folder = 1:numel(folder_list)
+    % #region agent log
+    debug_log('apply_denoising_in_niiFiles.m:14', 'Finding input files', struct('folder_idx', indx_folder, 'folder_path', folder_list{indx_folder}), 'A', 'run1');
+    % #endregion
     mtwFiles = dir(fullfile(folder_list{indx_folder},'mfc*kMT*/*nii'));
     pdwFiles = dir(fullfile(folder_list{indx_folder},'mfc*kPD*/*nii'));
     t1wFiles = dir(fullfile(folder_list{indx_folder},'mfc*kT1*/*nii'));
+    % #region agent log
+    debug_log('apply_denoising_in_niiFiles.m:17', 'Files found', struct('mtw_count', numel(mtwFiles), 'pdw_count', numel(pdwFiles), 't1w_count', numel(t1wFiles)), 'A', 'run1');
+    % #endregion
 
     [~, t1w_folder] = fileparts(t1wFiles(1).folder);
     [~, pdw_folder] = fileparts(pdwFiles(1).folder);
