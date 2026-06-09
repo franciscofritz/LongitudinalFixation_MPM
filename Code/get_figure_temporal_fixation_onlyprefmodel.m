@@ -3,6 +3,7 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
 
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
+    region_value_column = get_region_value_column(params);
     brain_list =  unique(TableFixative.Brain_Name);
     colour_list = brewermap(5,'Dark2');
 
@@ -22,10 +23,10 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
                                          ismember(TableFixative.("ROI"),tissue_name(tissue_indx)),:);
             for data_indx = 1:numel(brain_list)
                 XData = unique(ReducedTable.Time(ismember(ReducedTable.Brain_Name,brain_list(data_indx))));
-                mMPM_toPlot = ReducedTable.Median_Region(ismember(ReducedTable.Brain_Name,brain_list(data_indx)));
+                mMPM_toPlot = ReducedTable.(region_value_column)(ismember(ReducedTable.Brain_Name,brain_list(data_indx)));
 
                 if mpm_indx == 4
-                    CSF_vals = TableFixative.Median_Region(ismember(TableFixative.("MPM-Contrast"),MPM_name(mpm_indx)) & ...
+                    CSF_vals = TableFixative.(region_value_column)(ismember(TableFixative.("MPM-Contrast"),MPM_name(mpm_indx)) & ...
                                                            ismember(TableFixative.("ROI"),'CSF') & ...
                                                            ismember(TableFixative.Brain_Name,brain_list(data_indx)));
                     mMPM_toPlot = mMPM_toPlot./CSF_vals;

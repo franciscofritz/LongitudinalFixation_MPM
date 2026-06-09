@@ -5,6 +5,7 @@ function [meanGroups, sdGroups] = ...
     
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
+    region_value_column = get_region_value_column(params);
     DifferenceArray = NaN*ones(3,3,5); % Per tissue class, per MPM, per difference
     group_comparison = {[1,1.5],[1.5,1.75],[1.75,2.5],[2.5,4],[4.5,5]};
     TableLastPFAMeasured = [];
@@ -52,11 +53,11 @@ function [meanGroups, sdGroups] = ...
             MPMdata_invivo = get_invivo_values(TableInVivo, tissue_name(tissue_indx), MPM_name(MPM_indx), params); 
 
             [InSitu_MPMvalues, LastPFA_MPMvalues] = ...
-                get_comparison_values(TableMediumComparison, TableLastPFAMeasured, tissue_name(tissue_indx), MPM_name(MPM_indx));
+                get_comparison_values(TableMediumComparison, TableLastPFAMeasured, tissue_name(tissue_indx), MPM_name(MPM_indx), region_value_column);
             [PBS_MPMvalues, pbsTimeSpreadPlot] = get_all_pbs_values( ...
-                TablePBS_All, tissue_name(tissue_indx), MPM_name(MPM_indx));
+                TablePBS_All, tissue_name(tissue_indx), MPM_name(MPM_indx), region_value_column);
             
-            [meanCurve, CIcurve, stdCurve, transformedTimePoints] = get_data_interpolated(TableFixativeRed, tissue_name(tissue_indx), MPM_name(MPM_indx), commonTimePoints, brain_list);
+            [meanCurve, CIcurve, stdCurve, transformedTimePoints] = get_data_interpolated(TableFixativeRed, tissue_name(tissue_indx), MPM_name(MPM_indx), commonTimePoints, brain_list, region_value_column);
 
              errorbar(1,MPMdata_invivo(1),MPMdata_invivo(2),':o','LineWidth',lineWidthMain,'Color',invivo_color, ...
                     'DisplayName','Mean (+ sd.) in vivo - Cohort 1'); hold on; 
@@ -211,31 +212,31 @@ function MPMdata_invivo = get_invivo_values(TableInVivo, tissue_roi, MPM_contras
 end
 
 function [InSituMedianVals, LastPFAMedianVals] = ...
-    get_comparison_values(TableMediumComparison, TableLastPFAMeasured,tissue_roi, mpm_contrast)
+    get_comparison_values(TableMediumComparison, TableLastPFAMeasured,tissue_roi, mpm_contrast, region_value_column)
 
     tissue_table_filter = ismember(TableMediumComparison.("ROI"), tissue_roi) & ismember(TableMediumComparison.("MPM-Contrast"),mpm_contrast);
     tissue_tablePFA_filter = ismember(TableLastPFAMeasured.("ROI"), tissue_roi) & ismember(TableLastPFAMeasured.("MPM-Contrast"),mpm_contrast);
 
-    InSituMedianVals = TableMediumComparison.Median_Region(tissue_table_filter & ismember(TableMediumComparison.Fixative,'In-Situ'));
-    LastPFAMedianVals = TableLastPFAMeasured.Median_Region(tissue_tablePFA_filter);   
+    InSituMedianVals = TableMediumComparison.(region_value_column)(tissue_table_filter & ismember(TableMediumComparison.Fixative,'In-Situ'));
+    LastPFAMedianVals = TableLastPFAMeasured.(region_value_column)(tissue_tablePFA_filter);   
     
     if strcmp(mpm_contrast,'A')
         solution_table_filter = ismember(TableMediumComparison.("ROI"), 'CSF') & ismember(TableMediumComparison.("MPM-Contrast"),mpm_contrast);
         solution_tablePFA_filter = ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ismember(TableLastPFAMeasured.("MPM-Contrast"),mpm_contrast);
 
-        InSituMedianVals = InSituMedianVals./TableMediumComparison.Median_Region(solution_table_filter & ismember(TableMediumComparison.Fixative,'In-Situ'));
-        LastPFAMedianVals = LastPFAMedianVals./TableLastPFAMeasured.Median_Region(solution_tablePFA_filter);
+        InSituMedianVals = InSituMedianVals./TableMediumComparison.(region_value_column)(solution_table_filter & ismember(TableMediumComparison.Fixative,'In-Situ'));
+        LastPFAMedianVals = LastPFAMedianVals./TableLastPFAMeasured.(region_value_column)(solution_tablePFA_filter);
     end
     
     InSituMedianVals(isnan(InSituMedianVals)) = [];
     LastPFAMedianVals(isnan(LastPFAMedianVals)) = [];
 end
 
-function [pbsVals, xSpreadPlot] = get_all_pbs_values(TablePBS_All, tissue_roi, mpm_contrast)
+function [pbsVals, xSpreadPlot] = get_all_pbs_values(TablePBS_All, tissue_roi, mpm_contrast, region_value_column)
 
     tissue_filter = ismember(TablePBS_All.("ROI"), tissue_roi) & ...
         ismember(TablePBS_All.("MPM-Contrast"), mpm_contrast);
-    pbsVals = TablePBS_All.Median_Region(tissue_filter);
+    pbsVals = TablePBS_All.(region_value_column)(tissue_filter);
     pbsTimes = TablePBS_All.Time(tissue_filter);
     valid = ~isnan(pbsVals);
     pbsVals = pbsVals(valid);
@@ -258,18 +259,18 @@ function xSpreadPlot = pbs_time_spread_to_plot_units(pbsTimes)
     end
 end
 
-function [meanCurve, CIcurve, StdCurve, transformedTimePoints] = get_data_interpolated(TableFixativeRed, tissue_roi, mpm_contrast, commonTimePoints, brain_list)
+function [meanCurve, CIcurve, StdCurve, transformedTimePoints] = get_data_interpolated(TableFixativeRed, tissue_roi, mpm_contrast, commonTimePoints, brain_list, region_value_column)
 
     for brain_indx = 1:numel(brain_list)
         brain_fix_interpol = TableFixativeRed(TableFixativeRed.("ROI") == tissue_roi & ...
                                               TableFixativeRed.("MPM-Contrast") == mpm_contrast & ...
                                               ismember(TableFixativeRed.Fixative,'PFA') & ...
-                                              ismember(TableFixativeRed.Brain_Name, brain_list{brain_indx}),{'Time','Median_Region'});
+                                              ismember(TableFixativeRed.Brain_Name, brain_list{brain_indx}),{'Time',region_value_column});
 
         if ~strcmp(mpm_contrast,'A')
-            brain_data(brain_indx,:) = interp1(brain_fix_interpol.Time, brain_fix_interpol.Median_Region, commonTimePoints, 'linear', 'extrap');
+            brain_data(brain_indx,:) = interp1(brain_fix_interpol.Time, brain_fix_interpol.(region_value_column), commonTimePoints, 'linear', 'extrap');
         else
-            brain_fix_norm = brain_fix_interpol.Median_Region./TableFixativeRed.Median_Region(ismember(TableFixativeRed.("ROI"),'CSF') & ...
+            brain_fix_norm = brain_fix_interpol.(region_value_column)./TableFixativeRed.(region_value_column)(ismember(TableFixativeRed.("ROI"),'CSF') & ...
                                                                                               TableFixativeRed.("MPM-Contrast") == mpm_contrast & ...
                                                                                               ismember(TableFixativeRed.Fixative,'PFA') & ...
                                                                                               ismember(TableFixativeRed.Brain_Name, brain_list{brain_indx}));

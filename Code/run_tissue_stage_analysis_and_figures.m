@@ -7,6 +7,9 @@ csf_medium_comparison_table = [];
 hydration_table = [];
 fixation_table = [];
 
+region_value_column = get_region_value_column(params);
+params.region_value_column = region_value_column;
+
 for brain_data = 1:numel(analysis_folder_paths)
     % Thing used for legend:
     [~,f{brain_data},~] = fileparts(fileparts(analysis_folder_paths{brain_data}));
@@ -129,11 +132,11 @@ for mpm_indx = 1:numel(params.MPM_name)
     InSituTable = endpoint_modeling_table(...
                   ismember(endpoint_modeling_table.("MPM-Contrast"),params.MPM_name(mpm_indx)) & ...
                   endpoint_modeling_table.Time == 0, ...
-                  {'Brain_Name','Median_Region','ROI'});
+                  {'Brain_Name',region_value_column,'ROI'});
 
     ReducedTable = fixation_table(...
                    ismember(fixation_table.("MPM-Contrast"),params.MPM_name(mpm_indx)), ...
-                   {'Brain_Name','Median_Region','ROI','Time','rV_SPM'});%,'rV_ANTs'});
+                   {'Brain_Name',region_value_column,'ROI','Time','rV_SPM'});%,'rV_ANTs'});
 
     if mpm_indx == 1
         shrinkage_source_table = ReducedTable;
@@ -144,8 +147,8 @@ for mpm_indx = 1:numel(params.MPM_name)
         InSituTable = InSituTable(~ismember(InSituTable.Brain_Name,'Brain2'),:);
         ReducedTable = ReducedTable(~ismember(ReducedTable.Brain_Name,'Brain2'),:);
         
-        InSituCSF = InSituTable.Median_Region(ismember(InSituTable.("ROI"),'CSF'));
-        ReducedTableCSF = ReducedTable.Median_Region(ismember(ReducedTable.("ROI"),'CSF'));
+        InSituCSF = InSituTable.(region_value_column)(ismember(InSituTable.("ROI"),'CSF'));
+        ReducedTableCSF = ReducedTable.(region_value_column)(ismember(ReducedTable.("ROI"),'CSF'));
 
         if any(ReducedTableCSF == 0)
             zeros_CSF = numel(ReducedTableCSF(ReducedTableCSF == 0));
@@ -169,7 +172,7 @@ for mpm_indx = 1:numel(params.MPM_name)
     for roi_idx = 1:numel(params.tissue_name)
         roi_mask = ismember(ReducedTable.ROI, params.tissue_name(roi_idx));
         mpm_values_by_contrast{mpm_indx,1}(:, roi_idx) = ...
-            ReducedTable.Median_Region(roi_mask) ./ ReducedTableCSF;
+            ReducedTable.(region_value_column)(roi_mask) ./ ReducedTableCSF;
 %         ants_relative_volume_by_contrast{mpm_indx,1}(:, roi_idx) = ...
 %             ReducedTable.rV_ANTs(roi_mask);
         spm_relative_volume_by_contrast{mpm_indx,1}(:, roi_idx) = ...
@@ -183,9 +186,9 @@ for mpm_indx = 1:numel(params.MPM_name)
     for roi_idx = 1:numel(params.tissue_name)
         roi_mask = ismember(InSituTable.ROI, params.tissue_name(roi_idx));
         insitu_reference_mean{mpm_indx,1}(roi_idx) = ...
-            mean(InSituTable.Median_Region(roi_mask) ./ InSituCSF);
+            mean(InSituTable.(region_value_column)(roi_mask) ./ InSituCSF);
         insitu_reference_sd{mpm_indx,1}(roi_idx) = ...
-            std(InSituTable.Median_Region(roi_mask) ./ InSituCSF);
+            std(InSituTable.(region_value_column)(roi_mask) ./ InSituCSF);
     end
 end
 

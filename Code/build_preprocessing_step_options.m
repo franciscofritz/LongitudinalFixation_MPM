@@ -102,7 +102,6 @@ switch step_number
         % prepare_or_apply_ants_template_registration; modelbuild/dbm from CoBrALab run externally.
         step_options.synthseg_tissue_basename = false;  % true: use cleaned MTsat filename as basename for c1-c5
         step_options.force_insitu_registration = false;  % true: re-run mri_synthseg + antsRegistrationSyN even if output exists
-        step_options.jobpath_segmentation = {fullfile(path_code_jobfile,'get_segmentation_from_anLRTemplate_job.m')};
         step_options.output_folder = step_folder_names{9};
 
         video_options.mode = 1;
@@ -125,8 +124,6 @@ switch step_number
         step_options.write_deformation_job = {fullfile(path_code_jobfile,'batch_write_def_job.m')};
         step_options.composite_deformation_job = {fullfile(path_code_jobfile,'apply_composite_deformation_spm_job.m')};
         step_options.combine_deformations_job = {fullfile(path_code_jobfile,'batch_comb_exvivo2insitu_def_job.m')};
-
-        step_options.jobpath = {fullfile(path_code_jobfile,'get_TPM_after_nLR_job.m')};
 %         step_options.copydata = 1;
 %         step_options.copydata_destination = fullfile(fileparts(pthout),step_folder_names{4});
 %         step_options.MPM_names = P_MPM;

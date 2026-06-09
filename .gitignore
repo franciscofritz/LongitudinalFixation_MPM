@@ -1,0 +1,10 @@
+# Local neuroimaging data and generated artifacts
+Code/ExVivo_3T_7T/
+Code/InVivo_3T/
+Code/TPM_ExVivo/
+TemplateInput_FirstPFA/
+DataTableShrinkage.mat
+
+# MATLAB/editor/generated archives
+*.asv
+Code/*.zip

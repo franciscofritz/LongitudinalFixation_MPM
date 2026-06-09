@@ -1,5 +1,6 @@
 function get_figure_CSF_mediumComparison(TableMediumComparison_CSF,params)
 
+region_value_column = get_region_value_column(params);
 T = TableMediumComparison_CSF;
 
 % 1) Keep only CSF rows
@@ -23,7 +24,7 @@ for i = 1:numel(params.MPM_name)
 
     indx_boxplot = ismember(T.("MPM-Contrast"),params.MPM_name{i}) & ~ismember(T.("Brain_Name"),list_brains{2});
     % ---- Boxplot ----
-    mpm_values = T.Median_Region(indx_boxplot);
+    mpm_values = T.(region_value_column)(indx_boxplot);
     fixative_values = T.Fixative(indx_boxplot);
     boxplot(ax(i),mpm_values, fixative_values);
     hold on;
@@ -33,7 +34,7 @@ for i = 1:numel(params.MPM_name)
             continue;
         end
         indx_scatter = indx_boxplot & ismember(T.("Brain_Name"),list_brains{brain_indx});
-        scatter(ax(i), [1,2], T.Median_Region(indx_scatter), 50, 'filled', ...
+        scatter(ax(i), [1,2], T.(region_value_column)(indx_scatter), 50, 'filled', ...
                 'ColorVariable', colour_list(brain_indx,:),... 
                 'MarkerFaceAlpha', 0.8); hold on;
     end

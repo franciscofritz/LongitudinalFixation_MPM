@@ -13,6 +13,7 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
 
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
+    region_value_column = get_region_value_column(params);
     brain_list =  unique(TableFixative.Brain_Name);
     % The order that table_min has is the following: WM (1-4), 
     % cGM (5-8) and dGM (9-12). In each tissue class, the contrasts are
@@ -44,10 +45,10 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
                 PlotIndex = SummaryTable.ColumnIndex_FittedModel;
                  
                 XData = unique(ReducedTable.Time(ismember(ReducedTable.Brain_Name,brain_list(data_indx))));
-                mMPM_toPlot = ReducedTable.Median_Region(ismember(ReducedTable.Brain_Name,brain_list(data_indx)));
+                mMPM_toPlot = ReducedTable.(region_value_column)(ismember(ReducedTable.Brain_Name,brain_list(data_indx)));
 
                 if mpm_indx == 4
-                    CSF_vals = TableFixative.Median_Region(ismember(TableFixative.("MPM-Contrast"),MPM_name(mpm_indx)) & ...
+                    CSF_vals = TableFixative.(region_value_column)(ismember(TableFixative.("MPM-Contrast"),MPM_name(mpm_indx)) & ...
                                                            ismember(TableFixative.("ROI"),'CSF') & ...
                                                            ismember(TableFixative.Brain_Name,brain_list(data_indx)));
                     mMPM_toPlot = mMPM_toPlot./CSF_vals;

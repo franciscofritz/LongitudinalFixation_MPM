@@ -2,6 +2,7 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
     
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
+    region_value_column = get_region_value_column(params);
 
     TableLastPFAMeasured = [];
     TableFixativeRed = TableFixative(TableFixative.Time <= 150,:);
@@ -11,7 +12,7 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
     for brain_indx = [1,3:numel(brain_list)]
         TableLastPFAMeasured = [TableLastPFAMeasured;...
                                 tail(sortrows(TableFixative(ismember(TableFixative.Fixative,'PFA') & ...
-                                ismember(TableFixative.Brain_Name, brain_list{brain_indx}),:),{'Time','Brain_Name','Median_Region'}),Parameter_for_table)];
+                                ismember(TableFixative.Brain_Name, brain_list{brain_indx}),:),{'Time','Brain_Name',region_value_column}),Parameter_for_table)];
     end
 
     fig_handle = figure;
@@ -36,7 +37,7 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
 
             pbsSubTable = TablePBS_All(ismember(TablePBS_All.("ROI"), tissue_name(tissue_indx)) & ...
                                        ismember(TablePBS_All.("MPM-Contrast"), MPM_name(MPM_indx)), :);
-            pbsTimesAll = pbsSubTable.Time(~isnan(pbsSubTable.Median_Region));
+            pbsTimesAll = pbsSubTable.Time(~isnan(pbsSubTable.(region_value_column)));
             xPBS_min = 4.85;
             xPBS_max = 5.0;
 
@@ -44,17 +45,17 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
                 brain_name = brain_list(brain_indx);
                 
                 x_lastPFA = x_value_all_lastPFA(brain_indx);
-                y_lastPFA = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
+                y_lastPFA = TableLastPFAMeasured.(region_value_column)(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
                                                                    ismember(TableLastPFAMeasured.("ROI"), tissue_name(tissue_indx)) & ...
                                                                    ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
                 y_lastPFA = mean(y_lastPFA, 'omitnan');
 
                 pbsBrain = pbsSubTable(ismember(pbsSubTable.Brain_Name, brain_name), :);
                 x_pbs = map_pbs_time_to_zoom_x(pbsBrain.Time, pbsTimesAll, xPBS_min, xPBS_max);
-                y_pbs = pbsBrain.Median_Region;
+                y_pbs = pbsBrain.(region_value_column);
 
                 if MPM_indx == 4
-                    csf_lastPFA = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
+                    csf_lastPFA = TableLastPFAMeasured.(region_value_column)(ismember(TableLastPFAMeasured.Brain_Name, brain_name) &...
                         ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ...
                         ismember(TableLastPFAMeasured.("MPM-Contrast"), MPM_name(MPM_indx)));
                     y_lastPFA = y_lastPFA ./ mean(csf_lastPFA, 'omitnan');
@@ -63,11 +64,11 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
                         ismember(TablePBS_All.("ROI"), 'CSF') & ...
                         ismember(TablePBS_All.("MPM-Contrast"), MPM_name(MPM_indx)), :);
                     for pbs_i = 1:numel(y_pbs)
-                        csf_match = csfRows.Median_Region(abs(csfRows.Time - pbsBrain.Time(pbs_i)) < 1e-6);
+                        csf_match = csfRows.(region_value_column)(abs(csfRows.Time - pbsBrain.Time(pbs_i)) < 1e-6);
                         if ~isempty(csf_match)
                             y_pbs(pbs_i) = y_pbs(pbs_i) ./ csf_match(1);
                         else
-                            y_pbs(pbs_i) = y_pbs(pbs_i) ./ mean(csfRows.Median_Region, 'omitnan');
+                            y_pbs(pbs_i) = y_pbs(pbs_i) ./ mean(csfRows.(region_value_column), 'omitnan');
                         end
                     end
                 end
@@ -97,13 +98,13 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
             xtickangle(45);
             hold on;
 
-            LastPFAVals = TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.("ROI"), tissue_name(tissue_indx)) & ...
+            LastPFAVals = TableLastPFAMeasured.(region_value_column)(ismember(TableLastPFAMeasured.("ROI"), tissue_name(tissue_indx)) & ...
                                                              ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
 
-            [PBSMedianVals, pbsTimeSpreadPlot] = get_all_pbs_mpm_values(pbsSubTable, TableMediumComparison, tissue_name(tissue_indx), MPM_name(MPM_indx));
+            [PBSMedianVals, pbsTimeSpreadPlot] = get_all_pbs_mpm_values(pbsSubTable, TableMediumComparison, tissue_name(tissue_indx), MPM_name(MPM_indx), region_value_column);
             
             if MPM_indx == 4
-               LastPFAVals = LastPFAVals./TableLastPFAMeasured.Median_Region(ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ...
+               LastPFAVals = LastPFAVals./TableLastPFAMeasured.(region_value_column)(ismember(TableLastPFAMeasured.("ROI"), 'CSF') & ...
                                                                              ismember(TableLastPFAMeasured.("MPM-Contrast"),MPM_name(MPM_indx)));
             end
 
@@ -157,16 +158,16 @@ function xPBS = map_pbs_time_to_zoom_x(pbsTimes, pbsTimesAll, xMin, xMax)
     end
 end
 
-function [pbsVals, xSpreadPlot] = get_all_pbs_mpm_values(pbsSubTable, TableMediumComparison, tissue_roi, mpm_contrast)
+function [pbsVals, xSpreadPlot] = get_all_pbs_mpm_values(pbsSubTable, TableMediumComparison, tissue_roi, mpm_contrast, region_value_column)
 
-    pbsVals = pbsSubTable.Median_Region;
+    pbsVals = pbsSubTable.(region_value_column);
     pbsTimes = pbsSubTable.Time;
     valid = ~isnan(pbsVals);
     pbsVals = pbsVals(valid);
     pbsTimes = pbsTimes(valid);
 
     if strcmp(mpm_contrast, 'A')
-        csfVals = TableMediumComparison.Median_Region(ismember(TableMediumComparison.("ROI"), 'CSF') & ...
+        csfVals = TableMediumComparison.(region_value_column)(ismember(TableMediumComparison.("ROI"), 'CSF') & ...
             ismember(TableMediumComparison.("MPM-Contrast"), mpm_contrast) & ...
             ismember(TableMediumComparison.Fixative, 'PBS'));
         csfVals = csfVals(~isnan(csfVals));
