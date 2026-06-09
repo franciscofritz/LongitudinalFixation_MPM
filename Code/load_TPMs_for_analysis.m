@@ -5,16 +5,10 @@ function [anLR_masks, BrainMask] = load_TPMs_for_analysis(input_folder_segments)
 
     timepoint_folder = fileparts(input_folder_segments);
     ref_mpm = '';
-    ref_files = dir(fullfile(timepoint_folder,'optAntsLR*MTsat*.nii*'));
-    if isempty(ref_files)
-        ref_files = dir(fullfile(timepoint_folder,'optAntsLR*R1*.nii*'));
-    end
-    if isempty(ref_files)
-        ref_files = dir(fullfile(timepoint_folder,'optAntsLR*R2s*.nii*'));
-    end
-    if ~isempty(ref_files)
-        ref_mpm = fullfile(ref_files(1).folder, ref_files(1).name);
-    end
+    ref_mpm = first_matching_path(timepoint_folder, { ...
+        'anLR_*MTsat*.nii*', 'optAntsLR*MTsat*.nii*', ...
+        'anLR_*R1*.nii*', 'optAntsLR*R1*.nii*', ...
+        'anLR_*R2s*.nii*', 'optAntsLR*R2s*.nii*'});
 
     cGM_nii = dir(fullfile(input_folder_segments,'c1*.nii*'));
     wm_nii = dir(fullfile(input_folder_segments,'c2*.nii*'));
@@ -49,4 +43,16 @@ function [anLR_masks, BrainMask] = load_TPMs_for_analysis(input_folder_segments)
     end
 
     BrainMask = sum(anLR_masks,4) > 0.9;
+end
+
+function file_path = first_matching_path(folder_path, patterns)
+    file_path = '';
+    for k = 1:numel(patterns)
+        files = dir(fullfile(folder_path, patterns{k}));
+        files = files(~[files.isdir]);
+        if ~isempty(files)
+            file_path = fullfile(files(1).folder, files(1).name);
+            return;
+        end
+    end
 end

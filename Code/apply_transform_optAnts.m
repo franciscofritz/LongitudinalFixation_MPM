@@ -312,6 +312,8 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
 
         cleanup_temp_files(temp_files);
     end
+
+    create_reference_tissue_classes(folder_list, out_base, ref_folder);
 end
 
 function paths = get_optimized_mtsat_inputs(output_path_prep)
@@ -367,6 +369,71 @@ function [input_files, cleaned] = collect_mpm_inputs(fp)
         cleaned = dir(fullfile(fp, 'cleaned_*MTsat.nii*'));
     end
     input_files = [bc_A; th_tr; masked; cleaned];
+end
+
+function create_reference_tissue_classes(folder_list, out_base, ref_folder)
+    if isempty(ref_folder)
+        warning('apply_transform_optAnts:MissingReferenceFolder', ...
+            'Reference folder is empty; tissue_classes were not written.');
+        return;
+    end
+
+    threshold_ref_dir = find_timepoint_folder(folder_list, ref_folder);
+    if isempty(threshold_ref_dir)
+        warning('apply_transform_optAnts:MissingReferenceThresholdFolder', ...
+            'ThresholdMPM reference folder not found for %s; tissue_classes were not written.', ref_folder);
+        return;
+    end
+
+    seg_file = first_existing_file({ ...
+        fullfile(threshold_ref_dir, 'synthseg_seg.nii'), ...
+        fullfile(threshold_ref_dir, 'synthseg_seg.nii.gz')});
+    if isempty(seg_file)
+        warning('apply_transform_optAnts:MissingSynthsegSegmentation', ...
+            'No synthseg_seg found in %s. Run step 3 before step 4 N to write tissue_classes.', threshold_ref_dir);
+        return;
+    end
+
+    ref_out_dir = fullfile(out_base, ref_folder);
+    if ~exist(ref_out_dir, 'dir')
+        warning('apply_transform_optAnts:MissingReferenceOutputFolder', ...
+            'Reference output folder not found: %s', ref_out_dir);
+        return;
+    end
+
+    ref_mpm = first_matching_path(ref_out_dir, { ...
+        'anLR_*MTsat.nii*', 'optAntsLR*MTsat*.nii*', ...
+        'anLR_*R1.nii*', 'optAntsLR*R1*.nii*', ...
+        'anLR_*R2s*.nii*', 'optAntsLR*R2s*.nii*'});
+    if isempty(ref_mpm)
+        warning('apply_transform_optAnts:MissingReferenceMPM', ...
+            'No reference MPM found in %s; tissue_classes were not written.', ref_out_dir);
+        return;
+    end
+
+    tissue_classes = fullfile(ref_out_dir, 'tissue_classes');
+    if exist(tissue_classes, 'dir')
+        rmdir(tissue_classes, 's');
+    end
+    mkdir(tissue_classes);
+
+    basename_prefix = strip_nii_ext(get_file_name(ref_mpm));
+    disp(['. Creating tissue_classes from step 3 SynthSeg segmentation for reference ' ref_folder '...']);
+    % Call with 3 args for compatibility with older synthseg_to_spm_tissue_classes;
+    % load_TPMs_for_analysis reslices c1-c5 to anLR_* MPM grid in step 6 if needed.
+    synthseg_to_spm_tissue_classes(seg_file, tissue_classes, basename_prefix);
+end
+
+function fp = find_timepoint_folder(folder_list, tp_name)
+    fp = '';
+    for k = 1:numel(folder_list)
+        candidate = char(folder_list{k});
+        [~, name] = fileparts(candidate);
+        if strcmp(name, tp_name)
+            fp = candidate;
+            return;
+        end
+    end
 end
 
 function opt_mtsat = find_optimized_mtsat_for_timepoint(opt_mtsat_paths, tp_name, cleaned)
@@ -587,6 +654,28 @@ function file_path = find_first_file(files, pattern)
     idx = find(contains({files.name}, pattern), 1);
     if ~isempty(idx)
         file_path = fullfile(files(idx).folder, files(idx).name);
+    end
+end
+
+function file_path = first_existing_file(candidates)
+    file_path = '';
+    for k = 1:numel(candidates)
+        if exist(candidates{k}, 'file')
+            file_path = candidates{k};
+            return;
+        end
+    end
+end
+
+function file_path = first_matching_path(folder_path, patterns)
+    file_path = '';
+    for k = 1:numel(patterns)
+        files = dir(fullfile(folder_path, patterns{k}));
+        files = files(~[files.isdir]);
+        if ~isempty(files)
+            file_path = fullfile(files(1).folder, files(1).name);
+            return;
+        end
     end
 end
 

@@ -1,14 +1,17 @@
 function [meanGroups, sdGroups] = ...
     get_figure_tissue_stage_comparison_6points_volume_change(TableMediumComparison,TablePBS_All,TableFixative,params)
     % Tissue-stage relative volume (rV_SPM) comparison, 1x3 by tissue class.
-    % In situ is fixed to 1 (not yet estimated). In vivo is excluded.
+    % In vivo and in situ are excluded from the plot.
     % Uses params.MPM_name(1) only to avoid duplicated rV rows across contrasts.
 
     addpath(genpath('/projects/crunchie/SoftwareTools/signstar_plot_matlab'));
 
     tissue_name = params.tissue_name;
     mpm_contrast = params.MPM_name(1);
-    DifferenceArray = NaN(3, 4);
+    DifferenceArray = NaN(3, 3);
+    p_table = NaN(3, 3);
+    annotation_ymax = NaN(1, 3);
+    group_comparison = {[1.75, 2.5], [2.5, 4], [4.5, 5]};
     TableLastPFAMeasured = [];
     TableFixativeRed = TableFixative(...
         ismember(TableFixative.("MPM-Contrast"), mpm_contrast) & ...
@@ -43,23 +46,19 @@ function [meanGroups, sdGroups] = ...
     t.Padding = "tight";
     t.TileIndexing = "rowmajor";
 
-    insitu_color = [51, 160, 44] ./ 256;
     fixation_color = [166, 206, 227] ./ 256;
     hydration_color = [31, 120, 180] ./ 256;
 
     for tissue_indx = 1:3
         ax(tissue_indx) = nexttile(t);
 
-        [~, LastPFA_rVvalues] = get_volume_comparison_values( ...
+        LastPFA_rVvalues = get_volume_comparison_values( ...
             TableLastPFAMeasured, tissue_name(tissue_indx));
         [PBS_rVvalues, pbsTimeSpreadPlot] = get_all_pbs_rV_values( ...
             TablePBS_All, tissue_name(tissue_indx), mpm_contrast);
 
         [meanCurve, CIcurve, stdCurve, transformedTimePoints] = get_volume_interpolated(...
             TableFixativeRed, tissue_name(tissue_indx), commonTimePoints, brain_list);
-
-        errorbar(1, 1, 0, ':o', 'LineWidth', lineWidthMain, 'Color', insitu_color, ...
-            'DisplayName', 'In situ (reference = 1)'); hold on;
 
         plot(transformedTimePoints, meanCurve, '.-', 'Color', fixation_color, ...
             'LineWidth', lineWidthCurve, 'DisplayName', 'Mean fix. ex vivo (Brain 1-6)'); hold on;
@@ -69,8 +68,6 @@ function [meanGroups, sdGroups] = ...
 
         plot(transformedTimePoints([1, 31, end]), meanCurve([1, 31, end]), 'o', ...
             'Color', fixation_color, 'LineWidth', lineWidthMain); hold on;
-        xline(2.5, '--k', 'LineWidth', lineWidthMain); hold on;
-        xline(4, '--k', 'LineWidth', lineWidthMain); hold on;
 
         errorbarxy(4.5, mean(LastPFA_rVvalues), 0.2, std(LastPFA_rVvalues), {fixation_color}); hold on;
         if ~isempty(PBS_rVvalues)
@@ -81,60 +78,80 @@ function [meanGroups, sdGroups] = ...
         day30Idx = 31;
         day90Idx = numel(meanCurve);
 
-        inSituRef = 1;
-        sdInSituRef = 0;
+        mGroup1(tissue_indx, :) = meanCurve([firstFixIdx, day30Idx]);
+        sdGroup1(tissue_indx, :) = stdCurve([firstFixIdx, day30Idx]);
 
-        mGroup1(tissue_indx, :) = [inSituRef, meanCurve([firstFixIdx, day30Idx])];
-        sdGroup1(tissue_indx, :) = [sdInSituRef, stdCurve([firstFixIdx, day30Idx])];
-
-        mGroup2(tissue_indx, :) = [meanCurve([firstFixIdx, day30Idx, day90Idx])];
-        sdGroup2(tissue_indx, :) = [stdCurve([firstFixIdx, day30Idx, day90Idx])];
+        mGroup2(tissue_indx, :) = meanCurve([day30Idx, day90Idx]);
+        sdGroup2(tissue_indx, :) = stdCurve([day30Idx, day90Idx]);
 
         mLastPFA(1, tissue_indx) = mean(LastPFA_rVvalues);
         sdLastPFA(1, tissue_indx) = std(LastPFA_rVvalues);
 
-        DifferenceArray(tissue_indx, 1:3) = (mGroup2(tissue_indx, :) ./ mGroup1(tissue_indx, :) - 1) * 100;
-        if ~isempty(PBS_rVvalues) && ~isempty(LastPFA_rVvalues)
-            DifferenceArray(tissue_indx, 4) = (mean(PBS_rVvalues) / mean(LastPFA_rVvalues) - 1) * 100;
+        nGroup1 = [4, 4];
+        nGroup2 = [4, 4];
+
+        DifferenceArray(tissue_indx, 1:2) = (mGroup2(tissue_indx, :) ./ mGroup1(tissue_indx, :) - 1) * 100;
+        pooled_var = sdGroup1(tissue_indx, :) .^ 2 ./ nGroup1 + sdGroup2(tissue_indx, :) .^ 2 ./ nGroup2;
+        t_stat = (mGroup2(tissue_indx, :) - mGroup1(tissue_indx, :)) ./ sqrt(pooled_var);
+        df = pooled_var .^ 2 ./ ((sdGroup1(tissue_indx, :) .^ 2 ./ nGroup1) .^ 2 ./ (nGroup1 - 1) + ...
+            (sdGroup2(tissue_indx, :) .^ 2 ./ nGroup2) .^ 2 ./ (nGroup2 - 1));
+
+        for group_indx = 1:2
+            p_table(tissue_indx, group_indx) = 2 * tcdf(-abs(t_stat(group_indx)), df(group_indx));
         end
+
+        if ~isempty(PBS_rVvalues) && ~isempty(LastPFA_rVvalues)
+            [~, p_table(tissue_indx, 3)] = ttest2(LastPFA_rVvalues, PBS_rVvalues, 'Vartype', 'unequal');
+            DifferenceArray(tissue_indx, 3) = (mean(PBS_rVvalues) / mean(LastPFA_rVvalues) - 1) * 100;
+        else
+            p_table(tissue_indx, 3) = 1;
+        end
+
+        group_comparison{1} = [transformedTimePoints(firstFixIdx), 2.5];
 
         dayLabels = 0:15:90;
         xPositions = transformedTimePoints(1) + (dayLabels / 90) * (4 - transformedTimePoints(1));
-        xPositions = [1, xPositions, 4.5, 5];
+        xPositions = [xPositions, 4.5, 5];
         xlim([0.5, 5.5]);
         xticks(xPositions);
         grid minor;
         box off;
 
         if tissue_indx == 3
-            xticklabels({'In situ', '0', '15', '30', '45', '60', '75', '90', '(96-609)', 'Hydration'});
+            xticklabels({'0', '15', '30', '45', '60', '75', '90', '(96-609)', 'Hydration'});
             xtickangle(45);
         else
             xticklabels({[]});
         end
 
-        Ymin_for_text = 1.045;
-        y_offset_text = 0.008;
-        x_array_text = [1.375, 2.125, 3.25, 4.75];
-        y_array_text = Ymin_for_text - y_offset_text * [0, 1, 0, 1];
-        difference_text = compose("%.2f%%", DifferenceArray(tissue_indx, :))';
-        text(x_array_text, y_array_text, difference_text, ...
-            'FontSize', percentFontSize, 'FontWeight', 'bold', ...
-            'VerticalAlignment', 'top', 'HorizontalAlignment', 'center');
+        plot_ctx = struct( ...
+            'lastPFA_mean', mean(LastPFA_rVvalues, 'omitnan'), ...
+            'lastPFA_sd', std(LastPFA_rVvalues, 'omitnan'), ...
+            'pbs_mean', mean(PBS_rVvalues, 'omitnan'), ...
+            'pbs_sd', std(PBS_rVvalues, 'omitnan'), ...
+            'tx', transformedTimePoints, ...
+            'ci_upper', CIcurve(2, :));
+
+        annotation_ymax(tissue_indx) = draw_percent_difference_bars( ...
+            ax(tissue_indx), group_comparison, ...
+            DifferenceArray(tissue_indx, :), p_table(tissue_indx, :), ...
+            plot_ctx, percentFontSize);
     end
 
     meanGroups = cat(2, mGroup1, mGroup2, mLastPFA);
     sdGroups = cat(2, sdGroup1, sdGroup2, sdLastPFA);
 
     linkaxes([ax(1), ax(2), ax(3)], 'y');
-    YMax = 1.05;
-    Ymin_for_text = 1.045;
+    row_anno_ymax = max(annotation_ymax, [], 'omitnan');
 
     for ax_indx = 1:3
         ax_plot = ax(ax_indx);
-        ax_plot_ylim = ylim(ax_plot);
-        ylim(ax_plot, [ax_plot_ylim(1), YMax]);
+        yl = ylim(ax_plot);
+        y_range = yl(2) - yl(1);
+        y_top = max(yl(2), row_anno_ymax + 0.03 * y_range);
+        ylim(ax_plot, [yl(1), y_top]);
         if ax_indx == 2
+            ax_plot_ylim = ylim(ax_plot);
             text(ax_plot, 2.75, ax_plot_ylim(1) - 0.01, 'Fixation', ...
                 'FontSize', fontSize, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
         end
@@ -156,7 +173,7 @@ end
 
 %%%%%%%%%%%%%%%%%---- HELPER FUNCTION ----%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-function [~, LastPFArVvals] = get_volume_comparison_values(TableLastPFAMeasured, tissue_roi)
+function LastPFArVvals = get_volume_comparison_values(TableLastPFAMeasured, tissue_roi)
 
     tissue_tablePFA_filter = ismember(TableLastPFAMeasured.("ROI"), tissue_roi);
 
@@ -229,4 +246,109 @@ function [meanCurve, CIcurve, StdCurve, transformedTimePoints] = get_volume_inte
 
     commonTimePoints(92:end) = [];
     transformedTimePoints = 1.75 + (commonTimePoints / 90) * 2.25;
+end
+
+function annotation_ymax = draw_percent_difference_bars(ax_plot, group_pairs, percent_values, p_values, plot_ctx, fontSize)
+
+    axes(ax_plot);
+    hold(ax_plot, 'on');
+    yl = ylim(ax_plot);
+    y_range = max(yl(2) - yl(1), eps);
+    margin_y = 0.04 * y_range;
+    stack_gap = 0.06 * y_range;
+    tick_h = 0.02 * y_range;
+    label_y_offset = 0.14 * y_range;
+
+    y_lines = NaN(1, numel(group_pairs));
+    label_tops = NaN(1, numel(group_pairs));
+
+    for k = 1:numel(group_pairs)
+        if isnan(percent_values(k))
+            continue;
+        end
+        x1 = group_pairs{k}(1);
+        x2 = group_pairs{k}(2);
+        y_line = local_ymax_between(plot_ctx, x1, x2) + margin_y;
+
+        for j = 1:k-1
+            if ~isnan(y_lines(j)) && intervals_overlap(x1, x2, group_pairs{j}(1), group_pairs{j}(2))
+                y_line = max(y_line, y_lines(j) + stack_gap);
+            end
+        end
+
+        y_lines(k) = y_line;
+        plot(ax_plot, [x1, x2], [y_line, y_line], 'k-', 'LineWidth', 1.5);
+        plot(ax_plot, [x1, x1], [y_line - tick_h, y_line], 'k-', 'LineWidth', 1.5);
+        plot(ax_plot, [x2, x2], [y_line - tick_h, y_line], 'k-', 'LineWidth', 1.5);
+
+        label_str = percent_label_with_stars(percent_values(k), p_values(k));
+        label_x = mean([x1, x2]);
+        label_y = y_line + label_y_offset;
+        text(ax_plot, label_x, label_y, label_str, ...
+            'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
+            'FontSize', fontSize, 'FontWeight', 'bold', 'Rotation', 90);
+        label_tops(k) = label_y + 0.10 * y_range;
+    end
+
+    if all(isnan(label_tops))
+        annotation_ymax = yl(2);
+    else
+        annotation_ymax = max(label_tops, [], 'omitnan');
+    end
+end
+
+function ymax_local = local_ymax_between(plot_ctx, x1, x2)
+
+    x_samples = linspace(x1, x2, max(20, ceil(40 * (x2 - x1))));
+    y_samples = arrayfun(@(x) ymax_at_x(plot_ctx, x), x_samples);
+    ymax_local = max(y_samples);
+end
+
+function y_top = ymax_at_x(plot_ctx, x)
+
+    y_top = -inf;
+
+    if x >= plot_ctx.tx(1) - 0.05 && x <= plot_ctx.tx(end) + 0.05
+        y_top = max(y_top, interp1(plot_ctx.tx, plot_ctx.ci_upper, x, 'linear', 'extrap'));
+    end
+
+    if abs(x - 4.5) < 0.2
+        y_top = max(y_top, plot_ctx.lastPFA_mean + plot_ctx.lastPFA_sd);
+    end
+
+    if abs(x - 5) < 0.35
+        y_top = max(y_top, plot_ctx.pbs_mean + plot_ctx.pbs_sd);
+    end
+
+    if ~isfinite(y_top)
+        y_top = plot_ctx.ci_upper(end);
+    end
+end
+
+function overlap = intervals_overlap(x1a, x1b, x2a, x2b)
+
+    overlap = ~(max(x1a, x1b) < min(x2a, x2b) || max(x2a, x2b) < min(x1a, x1b));
+end
+
+function label_str = percent_label_with_stars(percent_value, p_value)
+
+    star_label = p_value_to_stars(p_value);
+    if isempty(star_label)
+        label_str = sprintf('%.2f%%', percent_value);
+    else
+        label_str = sprintf('%.2f%% %s', percent_value, star_label);
+    end
+end
+
+function star_label = p_value_to_stars(p_value)
+
+    if isnan(p_value) || p_value > 0.05
+        star_label = '';
+    elseif p_value <= 0.001
+        star_label = '***';
+    elseif p_value <= 0.01
+        star_label = '**';
+    else
+        star_label = '*';
+    end
 end

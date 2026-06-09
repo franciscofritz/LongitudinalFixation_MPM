@@ -43,6 +43,8 @@ function [meanGroups, sdGroups] = ...
     fixation_color = [166,206,227]./256;
     hydration_color = [31,120,180]./256;
 
+    annotation_ymax = NaN(3, 3);
+
     for tissue_indx = 1:3
         for MPM_indx = 1:3
             ax(3*(MPM_indx-1)+tissue_indx) = nexttile(t);
@@ -68,8 +70,6 @@ function [meanGroups, sdGroups] = ...
                 'DisplayName','95% CI mean'); hold on;
 
             plot(transformedTimePoints([1,31,end]),meanCurve([1,31,end]),'o','Color',fixation_color,'LineWidth',lineWidthMain); hold on;
-            xline(2.5,'--k','LineWidth',lineWidthMain); hold on;
-            xline(4,'--k','LineWidth',lineWidthMain); hold on;
             
             errorbarxy(4.5,mean(LastPFA_MPMvalues),0.2,std(LastPFA_MPMvalues),{fixation_color}); hold on;
             if ~isempty(PBS_MPMvalues)
@@ -121,44 +121,46 @@ function [meanGroups, sdGroups] = ...
             else
                 xticklabels({[]});
             end
-            pvals_in_plot = squeeze(p_table(MPM_indx,tissue_indx,:));
-            group_red_comparison = group_comparison(pvals_in_plot <= 1e-2);
-            pvals_in_plot(pvals_in_plot > 1e-2) = [];
-            sigstar(group_red_comparison,pvals_in_plot);
-            switch MPM_indx
-                case 1 
-                    Ymin_for_text = 6.5;
-                    y_offset_text = 0.30;
-                case 2
-                    Ymin_for_text = 45;
-                    y_offset_text = 2.00;
-                case 3
-                    Ymin_for_text = 2.5;
-                    y_offset_text = 0.12;
-            end
-            x_array_text = [1.25,1.625,2.125,3.25,4.85];
-            y_array_text = Ymin_for_text - y_offset_text*[0,1,0,1,0];
-            difference_text = compose("%.2f%%",squeeze(DifferenceArray(MPM_indx,tissue_indx,:)))';
-            text(x_array_text,y_array_text,...
-                difference_text,...
-                "FontSize",percentFontSize,"FontWeight","bold","VerticalAlignment","top","HorizontalAlignment","center");
+            plot_ctx = struct( ...
+                'invivo_mean', MPMdata_invivo(1), ...
+                'invivo_sd', MPMdata_invivo(2), ...
+                'insitu_mean', mean(InSitu_MPMvalues, 'omitnan'), ...
+                'insitu_sd', std(InSitu_MPMvalues, 'omitnan'), ...
+                'lastPFA_mean', mean(LastPFA_MPMvalues, 'omitnan'), ...
+                'lastPFA_sd', std(LastPFA_MPMvalues, 'omitnan'), ...
+                'pbs_mean', mean(PBS_MPMvalues, 'omitnan'), ...
+                'pbs_sd', std(PBS_MPMvalues, 'omitnan'), ...
+                'tx', transformedTimePoints, ...
+                'ci_upper', CIcurve(2, :));
+
+            annotation_ymax(MPM_indx, tissue_indx) = draw_percent_difference_bars( ...
+                ax(3*(MPM_indx-1)+tissue_indx), group_comparison, ...
+                squeeze(DifferenceArray(MPM_indx, tissue_indx, :)), ...
+                squeeze(p_table(MPM_indx, tissue_indx, :)), plot_ctx, percentFontSize);
         end
     end
 
     meanGroups = cat(2,mGroup1(:,1,:), mGroup2, mLastPFA);
     sdGroups = cat(2,sdGroup1(:,1,:), sdGroup2, sdLastPFA);
     
+    title_margin_frac = 0.08;
+
     for fig_indx = 1:3
-        linkaxes([ax(1+3*(fig_indx-1)) ax(2+3*(fig_indx-1)) ax(3*fig_indx)],'y');
-        Ymin_figure = logical(fig_indx == 1)*6.5 + logical(fig_indx == 2)*45 + ...
-                      logical(fig_indx == 3)*2.5;
+        linkaxes([ax(1+3*(fig_indx-1)) ax(2+3*(fig_indx-1)) ax(3*fig_indx)], 'y');
+        row_anno_ymax = max(annotation_ymax(fig_indx, :), [], 'omitnan');
         for ax_indx = 1:3
-            ax_plot = ax(ax_indx+3*(fig_indx-1));
-            ax_plot_ylim = ylim(ax_plot);
-            ylim(ax_plot, [ax_plot_ylim(1),Ymin_figure]);
+            ax_plot = ax(ax_indx + 3 * (fig_indx - 1));
+            yl = ylim(ax_plot);
+            y_range = yl(2) - yl(1);
+            if fig_indx == 1
+                y_top = max(yl(2), row_anno_ymax + title_margin_frac * y_range);
+            else
+                y_top = max(yl(2), row_anno_ymax + 0.03 * y_range);
+            end
+            ylim(ax_plot, [yl(1), y_top]);
             if fig_indx == 3
-                % Move "Fixation" text further down to avoid overlap with tick labels
-                text(ax_plot, 2.75, ax_plot_ylim(1)-0.5, 'Fixation', ...
+                ax_plot_ylim = ylim(ax_plot);
+                text(ax_plot, 2.75, ax_plot_ylim(1) - 0.5, 'Fixation', ...
                     'FontSize', fontSize, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
             end
         end
@@ -293,4 +295,117 @@ function [meanCurve, CIcurve, StdCurve, transformedTimePoints] = get_data_interp
 
     commonTimePoints(92:end) = [];
     transformedTimePoints = 1.75 + (commonTimePoints/90) * 2.25;
+end
+
+function annotation_ymax = draw_percent_difference_bars(ax_plot, group_pairs, percent_values, p_values, plot_ctx, fontSize)
+
+    axes(ax_plot);
+    hold(ax_plot, 'on');
+    yl = ylim(ax_plot);
+    y_range = max(yl(2) - yl(1), eps);
+    margin_y = 0.04 * y_range;
+    stack_gap = 0.06 * y_range;
+    tick_h = 0.02 * y_range;
+    label_y_offset = 0.14 * y_range;
+
+    y_lines = NaN(1, numel(group_pairs));
+    label_tops = NaN(1, numel(group_pairs));
+
+    for k = 1:numel(group_pairs)
+        if isnan(percent_values(k))
+            continue;
+        end
+        x1 = group_pairs{k}(1);
+        x2 = group_pairs{k}(2);
+        y_line = local_ymax_between(plot_ctx, x1, x2) + margin_y;
+
+        for j = 1:k-1
+            if ~isnan(y_lines(j)) && intervals_overlap(x1, x2, group_pairs{j}(1), group_pairs{j}(2))
+                y_line = max(y_line, y_lines(j) + stack_gap);
+            end
+        end
+
+        y_lines(k) = y_line;
+        plot(ax_plot, [x1, x2], [y_line, y_line], 'k-', 'LineWidth', 1.5);
+        plot(ax_plot, [x1, x1], [y_line - tick_h, y_line], 'k-', 'LineWidth', 1.5);
+        plot(ax_plot, [x2, x2], [y_line - tick_h, y_line], 'k-', 'LineWidth', 1.5);
+
+        label_str = percent_label_with_stars(percent_values(k), p_values(k));
+        label_x = mean([x1, x2]);
+        label_y = y_line + label_y_offset;
+        text(ax_plot, label_x, label_y, label_str, ...
+            'HorizontalAlignment', 'center', 'VerticalAlignment', 'middle', ...
+            'FontSize', fontSize, 'FontWeight', 'bold', 'Rotation', 90);
+        label_tops(k) = label_y + 0.10 * y_range;
+    end
+
+    if all(isnan(label_tops))
+        annotation_ymax = yl(2);
+    else
+        annotation_ymax = max(label_tops, [], 'omitnan');
+    end
+end
+
+function ymax_local = local_ymax_between(plot_ctx, x1, x2)
+
+    x_samples = linspace(x1, x2, max(20, ceil(40 * (x2 - x1))));
+    y_samples = arrayfun(@(x) ymax_at_x(plot_ctx, x), x_samples);
+    ymax_local = max(y_samples);
+end
+
+function y_top = ymax_at_x(plot_ctx, x)
+
+    y_top = -inf;
+
+    if abs(x - 1) < 0.08
+        y_top = max(y_top, plot_ctx.invivo_mean + plot_ctx.invivo_sd);
+    end
+
+    if abs(x - 1.5) < 0.08
+        y_top = max(y_top, plot_ctx.insitu_mean + plot_ctx.insitu_sd);
+    end
+
+    if x >= plot_ctx.tx(1) - 0.05 && x <= plot_ctx.tx(end) + 0.05
+        y_top = max(y_top, interp1(plot_ctx.tx, plot_ctx.ci_upper, x, 'linear', 'extrap'));
+    end
+
+    if abs(x - 4.5) < 0.2
+        y_top = max(y_top, plot_ctx.lastPFA_mean + plot_ctx.lastPFA_sd);
+    end
+
+    if abs(x - 5) < 0.35
+        y_top = max(y_top, plot_ctx.pbs_mean + plot_ctx.pbs_sd);
+    end
+
+    if ~isfinite(y_top)
+        y_top = plot_ctx.ci_upper(end);
+    end
+end
+
+function overlap = intervals_overlap(x1a, x1b, x2a, x2b)
+
+    overlap = ~(max(x1a, x1b) < min(x2a, x2b) || max(x2a, x2b) < min(x1a, x1b));
+end
+
+function label_str = percent_label_with_stars(percent_value, p_value)
+
+    star_label = p_value_to_stars(p_value);
+    if isempty(star_label)
+        label_str = sprintf('%.2f%%', percent_value);
+    else
+        label_str = sprintf('%.2f%% %s', percent_value, star_label);
+    end
+end
+
+function star_label = p_value_to_stars(p_value)
+
+    if isnan(p_value) || p_value > 0.05
+        star_label = '';
+    elseif p_value <= 0.001
+        star_label = '***';
+    elseif p_value <= 0.01
+        star_label = '**';
+    else
+        star_label = '*';
+    end
 end

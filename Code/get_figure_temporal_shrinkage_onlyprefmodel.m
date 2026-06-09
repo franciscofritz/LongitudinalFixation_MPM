@@ -38,26 +38,27 @@ function [TablePreferredModels,PreferredModel_sorted] = ...
             shrink_toPlot = ReducedTable.rV_SPM(brain_mask);
 
             valid = shrink_toPlot ~= 0 & ~isnan(shrink_toPlot);
-            XData = XData(valid);
-            shrink_toPlot = shrink_toPlot(valid);
-
-            scatter(ax(tissue_indx), XData, shrink_toPlot, 50, 'o', 'filled', ...
-                'Color', colour_list(data_indx, :), 'MarkerFaceAlpha', 0.8);
-            hold(ax(tissue_indx), 'on');
+            xdata_toPlot = XData(valid);
+            data_toPlot = shrink_toPlot(valid);
 
             lastPFA_rV = get_last_pfa_rV_values(TableLastPFA, brain_name, tissue_name(tissue_indx));
             hydration_rV = get_all_pbs_rV_values(TablePBS, brain_name, tissue_name(tissue_indx));
 
             if ~isempty(lastPFA_rV)
-                scatter(ax(tissue_indx), repmat(xLastPFA, numel(lastPFA_rV), 1), lastPFA_rV, ...
-                    50, 'o', 'filled', 'Color', colour_list(data_indx, :), 'MarkerFaceAlpha', 0.8);
+                data_toPlot = [data_toPlot; lastPFA_rV];
+                xdata_toPlot = [xdata_toPlot; xLastPFA]; 
             end
 
             if ~isempty(hydration_rV)
                 xHydr = xHydration + linspace(-2, 2, numel(hydration_rV));
-                scatter(ax(tissue_indx), xHydr, hydration_rV, 50, 'o', 'filled', ...
-                    'Color', colour_list(data_indx, :), 'MarkerFaceAlpha', 0.8);
+                data_toPlot = [data_toPlot; hydration_rV];
+                xdata_toPlot = [xdata_toPlot; xHydr']; 
             end
+
+            scatter(ax(tissue_indx), xdata_toPlot, data_toPlot, 50, 'o', 'filled', ...
+                'Color', colour_list(data_indx, :), 'MarkerFaceAlpha', 0.8, ...
+                'DisplayName', brain_name);
+            hold(ax(tissue_indx), 'on');           
         end
 
         xlim(ax(tissue_indx), [-0.5, 190]);
@@ -88,7 +89,7 @@ function [TablePreferredModels,PreferredModel_sorted] = ...
 
         PreferredModel_sorted{indx_row, indx_col} = FittedModels{PrefModelIndex, PlotIndex};
 
-        fplot(ax(plot_indx), FittedModels{PrefModelIndex, PlotIndex}, [0, 150], 'k', 'LineWidth', 2);
+        fplot(ax(plot_indx), FittedModels{PrefModelIndex, PlotIndex}, [0, 150], 'k', 'LineWidth', 2, 'DisplayName', 'Shrinkage model');
         hold(ax(plot_indx), 'on');
     end
 
@@ -100,7 +101,7 @@ function [TablePreferredModels,PreferredModel_sorted] = ...
         ax_plot = ax(ax_indx);
         ax_plot_ylim = ylim(ax_plot);
         ylim(ax_plot, [ax_plot_ylim(1), YMax]);
-        plot_x_axis_break(ax_plot, xBreakCenter, ax_plot_ylim);
+        plot_x_axis_break(ax_plot, xBreakCenter, ylim(ax_plot));
 
         if strcmp(preferred_model{ax_indx}, "NULL_M1_model")
             model_str = 'Null model';
@@ -121,7 +122,8 @@ function [TablePreferredModels,PreferredModel_sorted] = ...
     title(ax(2), 'Cortex (cGM)', 'FontSize', 20, 'FontWeight', 'bold');
     title(ax(3), 'White Matter (WM)', 'FontSize', 20, 'FontWeight', 'bold');
     xlabel(ax(2), 'Time [days] / endpoint', 'FontSize', 20, 'FontWeight', 'bold');
-    leg = legend([brain_list', 'Pref. shrinkage model'], "Orientation", "horizontal");
+    leg = legend(ax(3));
+    leg.Orientation = 'horizontal';
     leg.Layout.Tile = 'south';
     set(findobj(gcf, 'type', 'axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf, 'Position', plot_pos));
@@ -146,8 +148,19 @@ end
 
 function plot_x_axis_break(ax_plot, xBreak, ylims)
     yBot = ylims(1);
-    dy = 0.02 * (ylims(2) - ylims(1));
-    dx = 1.5;
-    plot(ax_plot, [xBreak - dx, xBreak + dx], [yBot + dy, yBot - dy], 'k-', 'LineWidth', 1.5, 'Clipping', 'off');
-    plot(ax_plot, [xBreak - dx, xBreak + dx], [yBot - dy, yBot + dy], 'k-', 'LineWidth', 1.5, 'Clipping', 'off');
+    yTop = ylims(2);
+    half_gap = 7.5;
+    xLeft = xBreak - half_gap;
+    xRight = xBreak + half_gap;
+
+    patch(ax_plot, ...
+        [xLeft xRight xRight xLeft], ...
+        [yBot yBot yTop yTop], ...
+        [0.85 0.85 0.85], ...
+        'EdgeColor', 'none', ...
+        'FaceAlpha', 0.8, ...
+        'Clipping', 'on',...
+        'HandleVisibility','off');
+    plot(ax_plot, [xLeft xLeft], [yBot yTop], 'k-', 'LineWidth', 1.2, 'HandleVisibility','off');
+    plot(ax_plot, [xRight xRight], [yBot yTop], 'k-', 'LineWidth', 1.2, 'HandleVisibility','off');
 end
