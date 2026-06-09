@@ -1,4 +1,4 @@
-function set_autoalignment_prelongreg(folder_list,folder_list_out,params)
+function autoalign_maps_before_spm_longitudinal_registration(folder_list,folder_list_out,params)
 % This function performs auto-alignment and segmentation of MTsat and A maps
 % using preconfigured SPM12 batch jobs.
 

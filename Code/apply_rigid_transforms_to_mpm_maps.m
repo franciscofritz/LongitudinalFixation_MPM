@@ -1,4 +1,4 @@
-function apply_transform_to_MPM_maps(folder_list, folder_list_out, params)
+function apply_rigid_transforms_to_mpm_maps(folder_list, folder_list_out, params)
 %APPLY_TRANSFORM_TO_MPM_MAPS Apply rigid transformations to all MPM maps after creation
 %
 %   This function applies rigid body transformation matrices to ALL timepoints

@@ -77,11 +77,11 @@ inconsistencies = check_all_brains_config(pwd);
 
 The following functions now use the consolidated config (with backward compatibility):
 
-1. **`LongitudinalRegistration_Analysis_Pipeline.m`**
+1. **`run_longitudinal_preprocessing_pipeline.m`**
    - Uses `load_brain_config_or_legacy()` for days_hh
    - Falls back to individual files if config doesn't exist
 
-2. **`retrieve_params_pipeline.m`**
+2. **`build_preprocessing_step_options.m`**
    - Uses config for transformation matrices
    - Uses config for days_hh and fixative names
    - Maintains compatibility with existing code

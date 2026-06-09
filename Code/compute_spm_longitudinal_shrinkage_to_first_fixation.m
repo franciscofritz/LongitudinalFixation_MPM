@@ -1,4 +1,4 @@
-function set_longreg_nonInSitu(folder_input,folder_output,params)
+function compute_spm_longitudinal_shrinkage_to_first_fixation(folder_input,folder_output,params)
 
 % This script runs across each time point and calculates the transformation
 % from brain at timepoint N to the first fixation (PFA) timepoint. It combines
@@ -11,7 +11,7 @@ function set_longreg_nonInSitu(folder_input,folder_output,params)
 % params.brain_path must be the BrainX folder so brain_config.mat is loaded from
 % fullfile(brain_path, 'brain_config.mat').
 %
-% Input: folder_input - LongReg folder. Resampled MTsat from set_autoalignment_prelongreg
+% Input: folder_input - LongReg folder. Resampled MTsat from autoalign_maps_before_spm_longitudinal_registration
 %   are in timepoint/derivatives/RESAMP/cleaned*MTsat*RESAMP*.nii (or _desc-RESAMP.nii).
 % Output: folder_output - Step 5 uses TissueShrinkage (path_names{8}). All outputs
 %   are written as .nii then compressed to .nii.gz at the end.
@@ -22,7 +22,7 @@ function set_longreg_nonInSitu(folder_input,folder_output,params)
 
 spm('defaults', 'FMRI');
 
-% Resampled MTsat from set_autoalignment_prelongreg: cleaned*MTsat*RESAMP*.nii
+% Resampled MTsat from autoalign_maps_before_spm_longitudinal_registration: cleaned*MTsat*RESAMP*.nii
 % in timepoint/derivatives/RESAMP/ (e.g. cleaned_masked_..._MTsat_desc-RESAMP.nii)
 files_nii = dir(fullfile(folder_input,'**','cleaned*MTsat*RESAMP*.nii'));
 files_nii = files_nii(~[files_nii.isdir]);
@@ -51,7 +51,7 @@ end
 
 if isempty(files_to_deform)
     error(['No resampled MTsat found in %s. Expected cleaned*MTsat*RESAMP*.nii in ' ...
-        'timepoint/derivatives/RESAMP/. Run set_autoalignment_prelongreg first.'], folder_input);
+        'timepoint/derivatives/RESAMP/. Run autoalign_maps_before_spm_longitudinal_registration first.'], folder_input);
 end
 
 % SPM longreg expects .nii; decompress any .nii.gz in place for the job

@@ -1,4 +1,4 @@
-function apply_transform_optAnts(folder_list, output_path_prep, params)
+function prepare_or_apply_ants_template_registration(folder_list, output_path_prep, params)
 % Copy cleaned*MTsat from ThresholdMPM (excl. InSitu) to optimizedAntsTemplate,
 % create input list for modelbuild/dbm, then (second run) apply ANTs transforms
 % to all MPM data from ThresholdMPM.
@@ -43,7 +43,7 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
         end
         config_file = fullfile(brain_path, 'brain_config.mat');
         if ~exist(config_file, 'file')
-            error('apply_transform_optAnts: brain_config.mat not found at %s.', config_file);
+            error('prepare_or_apply_ants_template_registration: brain_config.mat not found at %s.', config_file);
         end
         brain_config = load_brain_config(brain_path);
         fixative_names = brain_config.fixative;
@@ -88,12 +88,12 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
             dest_name = [tp_name '_' base];
             dest = fullfile(output_path_prep, dest_name);
             copyfile(src, dest);
-            % Orthonormality is ensured in step 3 (get_segments_and_AbiasCorrected / run_synthseg)
+            % Orthonormality is ensured in step 3 (threshold_mask_and_bias_correct_mpm_maps / run_synthseg)
             items(end+1, :) = {tp_name, dest};
         end
 
         if isempty(items)
-            error('apply_transform_optAnts: No cleaned*MTsat found (excl. InSitu). Check ThresholdMPM and brain_config.');
+            error('prepare_or_apply_ants_template_registration: No cleaned*MTsat found (excl. InSitu). Check ThresholdMPM and brain_config.');
         end
 
         % Order: first fixation (first PFA) first for modelbuild --starting-target first
@@ -120,7 +120,7 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
             cmd_repair = build_header_repair_cmd(repair_script, list_path);
             [st_repair, msg_repair] = system(cmd_repair);
             if st_repair ~= 0
-                warning('apply_transform_optAnts:HeaderRepairFailed', ...
+                warning('prepare_or_apply_ants_template_registration:HeaderRepairFailed', ...
                     'Header repair failed for %s: %s', list_path, msg_repair);
             else
                 fid = fopen(list_path, 'r');
@@ -131,7 +131,7 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
                 end
             end
         else
-            warning('apply_transform_optAnts:MissingHeaderRepairScript', ...
+            warning('prepare_or_apply_ants_template_registration:MissingHeaderRepairScript', ...
                 'Header repair script not found: %s', repair_script);
         end
 
@@ -177,7 +177,7 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
     end
     config_file = fullfile(brain_path, 'brain_config.mat');
     if ~exist(config_file, 'file')
-        error('apply_transform_optAnts: brain_config.mat not found at %s.', config_file);
+        error('prepare_or_apply_ants_template_registration: brain_config.mat not found at %s.', config_file);
     end
     brain_config = load_brain_config(brain_path);
     fixative_names = brain_config.fixative;
@@ -195,7 +195,7 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
 
     out_base = params.output_folder;
     if isempty(out_base)
-        error('apply_transform_optAnts: params.output_folder (TissueReg path) is required.');
+        error('prepare_or_apply_ants_template_registration: params.output_folder (TissueReg path) is required.');
     end
 
     repair_script = fullfile(fileparts(mfilename('fullpath')), 'repair_orthonomal_sform.sh');
@@ -204,16 +204,16 @@ function apply_transform_optAnts(folder_list, output_path_prep, params)
     warpFwd_files = dir(fullfile(output_path_prep, 'anLR_input*-1Warp.nii*'));
     warpFwd_files = warpFwd_files(~contains({warpFwd_files.name}, 'Inverse'));
     if isempty(genericTransf_files) || isempty(warpFwd_files)
-        error('apply_transform_optAnts: No anLR_input ANTs transforms found in %s.', output_path_prep);
+        error('prepare_or_apply_ants_template_registration: No anLR_input ANTs transforms found in %s.', output_path_prep);
     end
 
     [ref_folder, ref_image, ref_transform_args] = get_reference_for_apply( ...
         output_path_prep, brain_path, opt_mtsat_paths, insitu_folder, first_fixation_folder, genericTransf_files, warpFwd_files);
     if isempty(ref_image) || ~exist(ref_image, 'file')
-        error('apply_transform_optAnts: Reference image not found for ANTs apply.');
+        error('prepare_or_apply_ants_template_registration: Reference image not found for ANTs apply.');
     end
     if isempty(ref_transform_args)
-        error('apply_transform_optAnts: Reference inverse transform not found.');
+        error('prepare_or_apply_ants_template_registration: Reference inverse transform not found.');
     end
 
     interp = 'BSpline';
@@ -373,14 +373,14 @@ end
 
 function create_reference_tissue_classes(folder_list, out_base, ref_folder)
     if isempty(ref_folder)
-        warning('apply_transform_optAnts:MissingReferenceFolder', ...
+        warning('prepare_or_apply_ants_template_registration:MissingReferenceFolder', ...
             'Reference folder is empty; tissue_classes were not written.');
         return;
     end
 
     threshold_ref_dir = find_timepoint_folder(folder_list, ref_folder);
     if isempty(threshold_ref_dir)
-        warning('apply_transform_optAnts:MissingReferenceThresholdFolder', ...
+        warning('prepare_or_apply_ants_template_registration:MissingReferenceThresholdFolder', ...
             'ThresholdMPM reference folder not found for %s; tissue_classes were not written.', ref_folder);
         return;
     end
@@ -389,14 +389,14 @@ function create_reference_tissue_classes(folder_list, out_base, ref_folder)
         fullfile(threshold_ref_dir, 'synthseg_seg.nii'), ...
         fullfile(threshold_ref_dir, 'synthseg_seg.nii.gz')});
     if isempty(seg_file)
-        warning('apply_transform_optAnts:MissingSynthsegSegmentation', ...
+        warning('prepare_or_apply_ants_template_registration:MissingSynthsegSegmentation', ...
             'No synthseg_seg found in %s. Run step 3 before step 4 N to write tissue_classes.', threshold_ref_dir);
         return;
     end
 
     ref_out_dir = fullfile(out_base, ref_folder);
     if ~exist(ref_out_dir, 'dir')
-        warning('apply_transform_optAnts:MissingReferenceOutputFolder', ...
+        warning('prepare_or_apply_ants_template_registration:MissingReferenceOutputFolder', ...
             'Reference output folder not found: %s', ref_out_dir);
         return;
     end
@@ -406,7 +406,7 @@ function create_reference_tissue_classes(folder_list, out_base, ref_folder)
         'anLR_*R1.nii*', 'optAntsLR*R1*.nii*', ...
         'anLR_*R2s*.nii*', 'optAntsLR*R2s*.nii*'});
     if isempty(ref_mpm)
-        warning('apply_transform_optAnts:MissingReferenceMPM', ...
+        warning('prepare_or_apply_ants_template_registration:MissingReferenceMPM', ...
             'No reference MPM found in %s; tissue_classes were not written.', ref_out_dir);
         return;
     end
@@ -568,7 +568,7 @@ end
 function repaired_paths = repair_temp_inputs(input_paths, output_path_prep, repair_script)
     repaired_paths = input_paths;
     if ~exist(repair_script, 'file')
-        warning('apply_transform_optAnts:MissingHeaderRepairScript', ...
+        warning('prepare_or_apply_ants_template_registration:MissingHeaderRepairScript', ...
             'Header repair script not found: %s', repair_script);
         return;
     end
@@ -582,7 +582,7 @@ function repaired_paths = repair_temp_inputs(input_paths, output_path_prep, repa
     cmd = build_header_repair_cmd(repair_script, list_path);
     [st, msg] = system(cmd);
     if st ~= 0
-        warning('apply_transform_optAnts:HeaderRepairFailed', ...
+        warning('prepare_or_apply_ants_template_registration:HeaderRepairFailed', ...
             'Header repair failed for temporary inputs: %s', msg);
         cleanup_temp_lists(list_path);
         return;

@@ -18,7 +18,7 @@
 ### 2. Hardcoded Path Replacement ✅
 
 #### Main Functions Updated:
-- ✅ `Code/retrieve_params_pipeline.m` - Now uses `paths_config()`
+- ✅ `Code/build_preprocessing_step_options.m` - Now uses `paths_config()`
 - ✅ `Code/create_MPM.m` - Uses dynamic paths for hMRI config
 - ✅ `Code/JobFolder/create_MPM_job.m` - Example updated to use paths variable
 
@@ -152,7 +152,7 @@ While `load_and_fix_job_paths()` handles path replacement automatically, updatin
 
 ### Update Other Functions Using Job Files
 Functions that call `spm_jobman` should use `load_and_fix_job_paths()`:
-- `get_segments_and_AbiasCorrected.m`
+- `threshold_mask_and_bias_correct_mpm_maps.m`
 - `apply_transform.m`
 - Other functions in preprocessing pipeline
 
@@ -183,7 +183,7 @@ Before running full pipeline:
 6. `move_unused_functions.m` (utility script)
 
 ### Modified Files:
-1. `Code/retrieve_params_pipeline.m`
+1. `Code/build_preprocessing_step_options.m`
 2. `Code/create_MPM.m`
 3. `Code/JobFolder/create_MPM_job.m` (example)
 

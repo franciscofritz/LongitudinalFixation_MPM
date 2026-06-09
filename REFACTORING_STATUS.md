@@ -10,7 +10,7 @@
 ### 2. Hardcoded Paths Elimination
 - **Status**: ✅ Complete
 - **Files**: 
-  - `Code/retrieve_params_pipeline.m` - Uses `paths_config()`
+  - `Code/build_preprocessing_step_options.m` - Uses `paths_config()`
   - `Code/create_MPM.m` - Uses `paths.hmri_config`
   - `Code/load_and_fix_job_paths.m` - Dynamically fixes job file paths
 - **Description**: All hardcoded SPM paths replaced with dynamic detection. Job files are fixed at runtime.
@@ -32,8 +32,8 @@
 - **Status**: ✅ Complete
 - **Files**: 
   - `MainCode_PreProcessing_Analysis_and_Figures.m`
-  - `Code/LongitudinalRegistration_Analysis_Pipeline.m`
-  - `Code/retrieve_params_pipeline.m`
+  - `Code/run_longitudinal_preprocessing_pipeline.m`
+  - `Code/build_preprocessing_step_options.m`
   - `Code/extend_brain_config_for_analysis.m`
 - **Description**: All references changed from `250515_Analysis` to `250515_TissueReg`. Tables now saved in TissueReg folder.
 
@@ -50,8 +50,8 @@
   - `Code/create_table_template_from_config.m` - Creates table templates
   - `Code/update_config_from_table.m` - Bidirectional sync
 - **Files Updated**:
-  - `Code/set_brain_analysis_with_optAntsnLR.m` - Uses config metadata
-  - `Code/retrieve_params_pipeline.m` - Extends config automatically
+  - `Code/summarize_tissuewise_mpm_metrics_in_template_space.m` - Uses config metadata
+  - `Code/build_preprocessing_step_options.m` - Extends config automatically
 - **Description**: Infrastructure created, but some analysis functions may need full integration.
 
 ---
@@ -72,7 +72,7 @@
 - **Files to Update**:
   - `Code/Fast_DataAnalysis_perBrain.m` - May need config integration
   - `Code/get_TableSummary_and_Figure.m` - May need config integration
-  - `Code/get_last_analyses_and_figures_TS.m` - May need config integration
+  - `Code/run_tissue_stage_analysis_and_figures.m` - May need config integration
 - **Description**: Ensure all analysis table creation functions fully use `brain_config` for metadata (Time, Fixative, FolderName).
 
 ### 10. Testing
@@ -135,8 +135,8 @@ This creates the consolidated `brain_config.mat` file with all metadata.
 - ✅ `get_analysis_metadata_from_config.m` - Ready to use
 
 ### Integration Status
-- ✅ Preprocessing pipeline uses config (LongitudinalRegistration_Analysis_Pipeline.m)
-- ✅ Step 5 analysis extends config automatically (retrieve_params_pipeline.m)
+- ✅ Preprocessing pipeline uses config (run_longitudinal_preprocessing_pipeline.m)
+- ✅ Step 5 analysis extends config automatically (build_preprocessing_step_options.m)
 - 🔄 Other analysis functions may need updates (Fast_DataAnalysis_perBrain.m, etc.)
 
 ---

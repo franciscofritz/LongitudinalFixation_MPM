@@ -52,11 +52,11 @@ brain_config.inconsistencies         % Detected issues
 
 ### Updated Functions
 
-1. **`LongitudinalRegistration_Analysis_Pipeline.m`**
+1. **`run_longitudinal_preprocessing_pipeline.m`**
    - Now uses `load_brain_config_or_legacy()`
    - Maintains backward compatibility
 
-2. **`retrieve_params_pipeline.m`**
+2. **`build_preprocessing_step_options.m`**
    - Updated to use config for transformations, days, and fixative
    - Works with both config file and legacy files
 

@@ -17,7 +17,7 @@
   - Provides: spm_path, hmri_config, hmri_b1_config, spm_tpm, project_root, code_folder, job_folder, atlas_folder, ants_script
 
 ### 3. ✅ Updated Main Functions
-- **Updated**: `Code/retrieve_params_pipeline.m`
+- **Updated**: `Code/build_preprocessing_step_options.m`
   - Now uses `paths_config()` instead of hardcoded paths
   - Passes paths structure to functions that need them
 

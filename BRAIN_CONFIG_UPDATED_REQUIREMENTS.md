@@ -87,8 +87,8 @@ brain_config.nii_mpm_path_absolute   % ABSOLUTE path to Nii_MPM
 - `load_brain_config.m` - REQUIRES file to exist (no auto-creation)
 - `extend_brain_config_for_analysis.m` - Looks for *_TissueReg folder
 - `MainCode_PreProcessing_Analysis_and_Figures.m` - Updated to use TissueReg
-- `retrieve_params_pipeline.m` - Looks for tables in TissueReg folder
-- `LongitudinalRegistration_Analysis_Pipeline.m` - Saves tables in TissueReg
+- `build_preprocessing_step_options.m` - Looks for tables in TissueReg folder
+- `run_longitudinal_preprocessing_pipeline.m` - Saves tables in TissueReg
 
 ## Next Steps
 

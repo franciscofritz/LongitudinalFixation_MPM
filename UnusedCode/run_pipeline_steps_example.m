@@ -56,7 +56,7 @@ params_from_main_code.sub_space_analysis = 0;
 % SET SYNTHSEG OPTIONS (for step 3)
 % ============================================================================
 
-% This will be passed through retrieve_params_pipeline, but you can also
+% This will be passed through build_preprocessing_step_options, but you can also
 % set it here if you need custom options:
 % To customize synthseg options after params are retrieved:
 %   params_struct.synthseg_options.synthseg_cmd = synthseg_cmd;
@@ -111,7 +111,7 @@ fprintf('========================================\n\n');
 
 try
     % Run the pipeline
-    LongitudinalRegistration_Analysis_Pipeline(brain_path, params_from_main_code);
+    run_longitudinal_preprocessing_pipeline(brain_path, params_from_main_code);
     
     fprintf('\n========================================\n');
     fprintf('Pipeline completed successfully!\n');

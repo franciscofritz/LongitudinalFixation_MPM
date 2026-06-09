@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This document provides a comprehensive analysis of the preprocessing pipeline (`LongitudinalRegistration_Analysis_Pipeline.m`) and associated functions, identifying:
+This document provides a comprehensive analysis of the preprocessing pipeline (`run_longitudinal_preprocessing_pipeline.m`) and associated functions, identifying:
 1. Hardcoded paths that need to be made configurable
 2. Redundant or unnecessary processes
 3. Unused functions in the Code/ folder
@@ -15,7 +15,7 @@ This document provides a comprehensive analysis of the preprocessing pipeline (`
 ### 1.1 Critical Hardcoded Paths (Must Fix)
 
 #### SPM Paths
-- **Location**: `Code/retrieve_params_pipeline.m` line 7
+- **Location**: `Code/build_preprocessing_step_options.m` line 7
 - **Path**: `/home/lagos/Documents/MATLAB/spm12/`
 - **Impact**: Will fail on any system that doesn't have SPM installed at this exact path
 - **Solution**: Use environment variable or detect SPM path dynamically
@@ -38,7 +38,7 @@ This document provides a comprehensive analysis of the preprocessing pipeline (`
 - **Solution**: Use SPM path detection to construct TPM paths dynamically
 
 #### ANTS Script Path
-- **Location**: `Code/apply_transform_optAnts.m` line 84, `Code/run_ants_nonLinearRegistration.m` line 52
+- **Location**: `Code/prepare_or_apply_ants_template_registration.m` line 84, `Code/run_ants_nonLinearRegistration.m` line 52
 - **Path**: `fullfile(pwd,'Code/antsRegistrationSyN.sh')`
 - **Impact**: Should work if run from project root, but could fail if run from different directory
 - **Solution**: Use absolute path relative to script location
@@ -47,20 +47,20 @@ This document provides a comprehensive analysis of the preprocessing pipeline (`
 
 #### Code and Job Folder Paths
 - **Location**: Multiple files use `fullfile(pwd,'Code','JobFolder')`
-- **Files**: `LongitudinalRegistration_Analysis_Pipeline.m`, `retrieve_params_pipeline.m`
+- **Files**: `run_longitudinal_preprocessing_pipeline.m`, `build_preprocessing_step_options.m`
 - **Impact**: Depends on current working directory when script is run
 - **Solution**: Use `mfilename('fullpath')` to get script location and build paths relative to that
 
 #### Example Hardcoded References:
 ```matlab
-% In retrieve_params_pipeline.m:
+% In build_preprocessing_step_options.m:
 path_code_jobfile = fullfile(pwd,'Code','JobFolder');
 
 % In create_template_and_correlate_across_brains.m:
 possible_paths = {fullfile(pwd, 'Code', ants_script), ...
                  fullfile(pwd, ants_script), ...};
 
-% In apply_transform_optAnts.m:
+% In prepare_or_apply_ants_template_registration.m:
 ants_function = fullfile(pwd,'Code/antsRegistrationSyN.sh');
 ```
 
@@ -85,25 +85,25 @@ ants_function = fullfile(pwd,'Code/antsRegistrationSyN.sh');
 ### 2.1 Commented-Out Code Sections
 
 #### Video Generation Code
-- **Location**: Multiple locations in `LongitudinalRegistration_Analysis_Pipeline.m`
+- **Location**: Multiple locations in `run_longitudinal_preprocessing_pipeline.m`
 - **Lines**: 114-115, 146-147, 238-245, 290-291
 - **Status**: All video generation code is commented out
 - **Recommendation**: Remove if not needed, or implement as optional feature
 
 #### Alternative Data Analysis Path
-- **Location**: `LongitudinalRegistration_Analysis_Pipeline.m` lines 276-280
+- **Location**: `run_longitudinal_preprocessing_pipeline.m` lines 276-280
 - **Status**: Fast_DataAnalysis_perBrain call is commented out
-- **Recommendation**: Remove if `set_brain_analysis_with_optAntsnLR` is the only path used
+- **Recommendation**: Remove if `summarize_tissuewise_mpm_metrics_in_template_space` is the only path used
 
 ### 2.2 Redundant Folder Operations
 
 #### Multiple Copy/Unzip Operations
-- **Location**: `LongitudinalRegistration_Analysis_Pipeline.m` step 1.5 (lines 129-135)
+- **Location**: `run_longitudinal_preprocessing_pipeline.m` step 1.5 (lines 129-135)
 - **Issue**: Copies MPMs from Results.zip, unzips, copies files, then removes Results folder
 - **Recommendation**: Streamline to avoid intermediate copies if possible
 
 #### Repeated Directory Creation and Deletion
-- **Location**: Multiple functions (e.g., `get_segments_and_AbiasCorrected.m` lines 26-31)
+- **Location**: Multiple functions (e.g., `threshold_mask_and_bias_correct_mpm_maps.m` lines 26-31)
 - **Pattern**: 
   ```matlab
   if ~exist(folder, 'dir')
@@ -119,7 +119,7 @@ ants_function = fullfile(pwd,'Code/antsRegistrationSyN.sh');
 ### 2.3 Unnecessary Version Checks
 
 #### MATLAB Version Compatibility
-- **Location**: `LongitudinalRegistration_Analysis_Pipeline.m` lines 17-23
+- **Location**: `run_longitudinal_preprocessing_pipeline.m` lines 17-23
 - **Issue**: Special handling for MATLAB 2020b vs other versions for `fileparts` function
 - **Recommendation**: Test if current MATLAB version needs this, may be obsolete
 
@@ -128,7 +128,7 @@ ants_function = fullfile(pwd,'Code/antsRegistrationSyN.sh');
 #### Gzip Operations
 - **Location**: Multiple functions compress/uncompress files repeatedly
 - **Examples**: 
-  - `get_segments_and_AbiasCorrected.m`: Gunzip for processing, then gzip results
+  - `threshold_mask_and_bias_correct_mpm_maps.m`: Gunzip for processing, then gzip results
   - `apply_transform.m`: Similar pattern
 - **Issue**: Inefficient I/O if files are processed multiple times
 - **Recommendation**: Keep uncompressed during processing pipeline, compress only for final storage
@@ -154,7 +154,7 @@ Based on analysis of function calls and references, the following functions appe
 ### 3.1 Completely Unused Functions
 
 1. **`Code/Complete_DataAnalysis_perBrain.m`**
-   - Status: Old version replaced by `Fast_DataAnalysis_perBrain.m` and `set_brain_analysis_with_optAntsnLR.m`
+   - Status: Old version replaced by `Fast_DataAnalysis_perBrain.m` and `summarize_tissuewise_mpm_metrics_in_template_space.m`
    - Calls: Not referenced in main pipeline or analysis code
 
 2. **`Code/Thresholding_and_BiasCorrecting.m`** (non-Reduced version)
@@ -162,8 +162,8 @@ Based on analysis of function calls and references, the following functions appe
    - Calls: Not referenced
 
 3. **`Code/FittingModels_LongRelaxometry.m`** (base version)
-   - Status: Replaced by `FittingModels_LongRelaxometry_LOOCV_cleaned.m`
-   - Calls: Not used in `get_last_analyses_and_figures_TS.m`
+   - Status: Replaced by `fit_longitudinal_relaxometry_models_loocv.m`
+   - Calls: Not used in `run_tissue_stage_analysis_and_figures.m`
 
 4. **`Code/FittingModels_LongRelaxometry_LOOCV.m`**
    - Status: Replaced by cleaned version
@@ -262,7 +262,7 @@ Based on analysis of function calls and references, the following functions appe
     - Calls: Not referenced
 
 28. **`Code/get_figure_ranking_wLOOCV.m`**
-    - Status: Commented out in get_last_analyses_and_figures_TS.m
+    - Status: Commented out in run_tissue_stage_analysis_and_figures.m
     - Calls: Not actively used
 
 29. **`Code/get_figure_nRMSE_tau_LOOCV.m`**
@@ -298,7 +298,7 @@ Based on analysis of function calls and references, the following functions appe
     - Calls: Not part of main pipeline
 
 37. **`.asv` files** (backup files):
-    - `Code/LongitudinalRegistration_Analysis_Pipeline.asv`
+    - `Code/run_longitudinal_preprocessing_pipeline.asv`
     - `Code/get_segmentation_for_ANTsTemplate.asv`
     - `Code/get_spatial_figure_tissue_comparison.asv`
     - `Code/get_microstructure_from_pipeline.asv`
@@ -346,7 +346,7 @@ Brain1/
 
 #### 4.2.1 Missing Path Validation
 - **Issue**: No validation that required folders exist before processing
-- **Location**: `LongitudinalRegistration_Analysis_Pipeline.m`
+- **Location**: `run_longitudinal_preprocessing_pipeline.m`
 - **Impact**: Errors occur deep in pipeline rather than at start
 - **Recommendation**: Add folder existence checks at pipeline start
 
@@ -398,7 +398,7 @@ case 'Brain1'
 
 1. **Large Array Operations**
    - Issue: Loading entire 4D arrays into memory
-   - Location: `set_brain_analysis_with_optAntsnLR.m`, `get_BubbleMasks.m`
+   - Location: `summarize_tissuewise_mpm_metrics_in_template_space.m`, `get_BubbleMasks.m`
    - Improvement: Process in chunks or use memory mapping for large files
 
 2. **Clear Variables**

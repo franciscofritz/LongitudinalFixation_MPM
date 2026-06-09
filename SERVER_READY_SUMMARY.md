@@ -28,7 +28,7 @@ params_from_main_code.steps_to_execute = [0, 1, 1.5];  % Any step(s)
 params_from_main_code.analysis_date = '250515';  % Or '' for current date
 params_from_main_code.analyse_only = {};  % Or specific timepoints
 
-LongitudinalRegistration_Analysis_Pipeline(brain_path, params_from_main_code);
+run_longitudinal_preprocessing_pipeline(brain_path, params_from_main_code);
 ```
 
 ## Step Independence ✅ VERIFIED
@@ -51,8 +51,8 @@ See `STEP_INDEPENDENCE_VERIFICATION.md` for detailed test cases.
 - ✅ Saves mask and segmentation files for later use
 
 ### 2. Configuration
-- ✅ Synthseg options set in `retrieve_params_pipeline.m` (case 1.5)
-- ✅ Defaults provided in `get_segments_and_AbiasCorrected.m` as fallback
+- ✅ Synthseg options set in `build_preprocessing_step_options.m` (case 1.5)
+- ✅ Defaults provided in `threshold_mask_and_bias_correct_mpm_maps.m` as fallback
 - ✅ Easy to override for server-specific settings
 
 ### 3. Debug Mode (Optional)
@@ -63,7 +63,7 @@ See `STEP_INDEPENDENCE_VERIFICATION.md` for detailed test cases.
 ## Server Configuration
 
 ### Synthseg Command
-Modify in `Code/retrieve_params_pipeline.m` (lines 69-80) or override in your script:
+Modify in `Code/build_preprocessing_step_options.m` (lines 69-80) or override in your script:
 
 ```matlab
 % After retrieving params:
@@ -86,10 +86,10 @@ params_struct_pipeline.synthseg_options.synthseg_cmd = 'your_command_here';
 5. `SERVER_READY_SUMMARY.md` - This file
 
 ### Modified Files
-1. `Code/get_segments_and_AbiasCorrected.m` - Now uses synthseg instead of SPM segmentation
-2. `Code/retrieve_params_pipeline.m` - Added synthseg options for step 1.5
-3. `Code/LongitudinalRegistration_Analysis_Pipeline.m` - Added debug logging (optional)
-4. `Code/apply_denoising_in_niiFiles.m` - Added debug logging (optional)
+1. `Code/threshold_mask_and_bias_correct_mpm_maps.m` - Now uses synthseg instead of SPM segmentation
+2. `Code/build_preprocessing_step_options.m` - Added synthseg options for step 1.5
+3. `Code/run_longitudinal_preprocessing_pipeline.m` - Added debug logging (optional)
+4. `Code/denoise_raw_mpm_nii_series.m` - Added debug logging (optional)
 5. `Code/create_MPM.m` - Added debug logging (optional)
 6. `Code/run_synthseg_for_brain_mask.m` - Added debug logging (optional)
 
@@ -120,7 +120,7 @@ Quick test:
 % Test step 1.5 only (requires existing MPM data)
 params_from_main_code.steps_to_execute = [1.5];
 params_from_main_code.analysis_date = '250515';
-LongitudinalRegistration_Analysis_Pipeline('Brain1', params_from_main_code);
+run_longitudinal_preprocessing_pipeline('Brain1', params_from_main_code);
 ```
 
 ## Notes

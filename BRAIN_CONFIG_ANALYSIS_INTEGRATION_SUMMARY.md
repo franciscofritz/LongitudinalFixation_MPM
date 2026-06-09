@@ -49,12 +49,12 @@ Standardized table structure with consistent variable names:
 
 ## Updated Functions
 
-### `retrieve_params_pipeline.m` (Step 5)
+### `build_preprocessing_step_options.m` (Step 5)
 - Automatically extends config with analysis folder info
 - Passes brain_config to analysis functions
 - Sets up bidirectional link
 
-### `set_brain_analysis_with_optAntsnLR.m`
+### `summarize_tissuewise_mpm_metrics_in_template_space.m`
 - Uses config metadata if available
 - Falls back to legacy params for compatibility
 - Ensures Time/Fixative/FolderName come from config

@@ -80,22 +80,22 @@ Step 8: Analysis
 
 ## Files Modified
 
-1. **`Code/apply_transform_to_MPM_maps.m`** (NEW)
+1. **`Code/apply_rigid_transforms_to_mpm_maps.m`** (NEW)
    - New function to apply transformations to all MPM maps
    - Handles Results folder and Results.zip
 
-2. **`Code/get_segments_and_AbiasCorrected.m`**
+2. **`Code/threshold_mask_and_bias_correct_mpm_maps.m`**
    - Removed conditional transformation logic
    - Added automatic detection of transformed files (`tr_` prefix)
    - Added helper function `find_file_and_decompress`
 
-3. **`Code/LongitudinalRegistration_Analysis_Pipeline.m`**
+3. **`Code/run_longitudinal_preprocessing_pipeline.m`**
    - Added step 2 execution block (apply transformations)
    - Updated step 3 file copying logic to handle transformed files
    - Simplified step 4 (copy instead of transform)
    - Renumbered all steps sequentially (0, 1, 2, 3, 4, 5, 6, 7, 8)
 
-4. **`Code/retrieve_params_pipeline.m`**
+4. **`Code/build_preprocessing_step_options.m`**
    - Added case for step 2 parameters (transformations)
    - Renumbered all step cases sequentially
 

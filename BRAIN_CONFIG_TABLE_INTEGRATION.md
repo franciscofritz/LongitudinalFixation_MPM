@@ -100,12 +100,12 @@ brain_config = update_config_from_table('Brain1', table_file);
 
 ### Updated Functions
 
-1. **`set_brain_analysis_with_optAntsnLR.m`**
+1. **`summarize_tissuewise_mpm_metrics_in_template_space.m`**
    - Now uses `get_analysis_metadata_from_config()` if brain_config is available
    - Falls back to legacy params structure for compatibility
    - Ensures Time, Fixative, FolderName come from config
 
-2. **`retrieve_params_pipeline.m`** (step 5)
+2. **`build_preprocessing_step_options.m`** (step 5)
    - Extends config with analysis folder information
    - Passes brain_config to analysis functions
    - Sets up bidirectional link
@@ -144,7 +144,7 @@ All tables use consistent variable names:
    ```
 
 4. **Create tables** (uses config metadata)
-   - `set_brain_analysis_with_optAntsnLR()` now uses config automatically
+   - `summarize_tissuewise_mpm_metrics_in_template_space()` now uses config automatically
 
 5. **Validate consistency**
    ```matlab

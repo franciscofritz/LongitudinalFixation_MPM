@@ -39,7 +39,7 @@ unused_functions = {
     'Code/saveNii_from_analysis.m'
     'Code/visualize_temporal_MPMs.m'
     % .asv backup files
-    'Code/LongitudinalRegistration_Analysis_Pipeline.asv'
+    'Code/run_longitudinal_preprocessing_pipeline.asv'
     'Code/get_segmentation_for_ANTsTemplate.asv'
     'Code/get_spatial_figure_tissue_comparison.asv'
     'Code/get_microstructure_from_pipeline.asv'

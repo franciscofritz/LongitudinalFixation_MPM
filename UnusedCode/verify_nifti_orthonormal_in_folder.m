@@ -5,7 +5,7 @@ function [ok_list, fail_list] = verify_nifti_orthonormal_in_folder(folder_path, 
 %   - Step 1 (hMRI MPM creation): SPM/hMRI outputs
 %   - Step 2 (apply_transform): rigid transforms can produce non-orthonormal if
 %     the transformation matrix or input orientation is not strictly orthogonal
-%   - Step 3 (get_segments_and_AbiasCorrected): preserves orientation from input
+%   - Step 3 (threshold_mask_and_bias_correct_mpm_maps): preserves orientation from input
 %
 %   [OK_LIST, FAIL_LIST] = verify_nifti_orthonormal_in_folder(FOLDER_PATH)
 %   Checks all .nii and .nii.gz in the folder (non-recursive).

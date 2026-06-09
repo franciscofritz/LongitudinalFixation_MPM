@@ -1,7 +1,7 @@
 function [anLR_masks, BrainMask] = load_TPMs_for_analysis(input_folder_segments)
 % Load tissue classes (c1-c5) and resample to MPM reference space if needed.
 % SynthSeg outputs 1 mm isotropic; MPM data is typically 0.8 mm. Uses the same
-% antsApplyTransforms identity reslice as Step 4 (apply_transform_optAnts).
+% antsApplyTransforms identity reslice as Step 4 (prepare_or_apply_ants_template_registration).
 
     timepoint_folder = fileparts(input_folder_segments);
     ref_mpm = '';

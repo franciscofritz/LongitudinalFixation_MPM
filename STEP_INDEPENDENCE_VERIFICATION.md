@@ -13,7 +13,7 @@ This document verifies that preprocessing pipeline steps can be run independentl
 - **Test command**:
   ```matlab
   params_from_main_code.steps_to_execute = [0];
-  LongitudinalRegistration_Analysis_Pipeline('Brain1', params_from_main_code);
+  run_longitudinal_preprocessing_pipeline('Brain1', params_from_main_code);
   ```
 
 ### Step 1: MPM Creation
@@ -25,7 +25,7 @@ This document verifies that preprocessing pipeline steps can be run independentl
 - **Test command**:
   ```matlab
   params_from_main_code.steps_to_execute = [1];
-  LongitudinalRegistration_Analysis_Pipeline('Brain1', params_from_main_code);
+  run_longitudinal_preprocessing_pipeline('Brain1', params_from_main_code);
   ```
 
 ### Step 1.5: Threshold + Synthseg Masking + Bias Correction
@@ -45,7 +45,7 @@ This document verifies that preprocessing pipeline steps can be run independentl
 - **Test command**:
   ```matlab
   params_from_main_code.steps_to_execute = [1.5];
-  LongitudinalRegistration_Analysis_Pipeline('Brain1', params_from_main_code);
+  run_longitudinal_preprocessing_pipeline('Brain1', params_from_main_code);
   ```
 
 ### Step 2: Manual Registration
@@ -84,7 +84,7 @@ params_from_main_code.analyse_only = {};
 % Verify MPM data exists
 if exist(fullfile(brain_path, '250515_OriginalMPM'), 'dir')
     fprintf('MPM data found. Running step 1.5...\n');
-    LongitudinalRegistration_Analysis_Pipeline(brain_path, params_from_main_code);
+    run_longitudinal_preprocessing_pipeline(brain_path, params_from_main_code);
     fprintf('Step 1.5 completed successfully.\n');
 else
     fprintf('MPM data not found. Please run step 1 first.\n');
@@ -104,19 +104,19 @@ params_base.analyse_only = {};
 fprintf('=== Running Step 0 ===\n');
 params = params_base;
 params.steps_to_execute = [0];
-LongitudinalRegistration_Analysis_Pipeline(brain_path, params);
+run_longitudinal_preprocessing_pipeline(brain_path, params);
 
 % Step 1
 fprintf('=== Running Step 1 ===\n');
 params = params_base;
 params.steps_to_execute = [1];
-LongitudinalRegistration_Analysis_Pipeline(brain_path, params);
+run_longitudinal_preprocessing_pipeline(brain_path, params);
 
 % Step 1.5
 fprintf('=== Running Step 1.5 ===\n');
 params = params_base;
 params.steps_to_execute = [1.5];
-LongitudinalRegistration_Analysis_Pipeline(brain_path, params);
+run_longitudinal_preprocessing_pipeline(brain_path, params);
 ```
 
 ### Test 3: Run All Steps Together
@@ -129,19 +129,19 @@ params_from_main_code.steps_to_execute = [0, 1, 1.5];
 params_from_main_code.analysis_date = '250515';
 params_from_main_code.analyse_only = {};
 
-LongitudinalRegistration_Analysis_Pipeline(brain_path, params_from_main_code);
+run_longitudinal_preprocessing_pipeline(brain_path, params_from_main_code);
 ```
 
 ## Configuration for Server
 
 ### Synthseg Command
-If using a module system or custom path, modify in `retrieve_params_pipeline.m` case 1.5, or pass via:
+If using a module system or custom path, modify in `build_preprocessing_step_options.m` case 1.5, or pass via:
 ```matlab
-% After calling retrieve_params_pipeline, modify synthseg options:
+% After calling build_preprocessing_step_options, modify synthseg options:
 params_struct_pipeline.synthseg_options.synthseg_cmd = 'netapp freesurfer --version=7.4.1 mri_synthseg';
 ```
 
-### Default Synthseg Options (set in retrieve_params_pipeline.m:69-80)
+### Default Synthseg Options (set in build_preprocessing_step_options.m:69-80)
 - `synthseg_cmd`: 'mri_synthseg' (default)
 - `exclude_csf`: true
 - `num_threads`: 8
