@@ -4,9 +4,11 @@ table_varNames = ["MPM-Contrast","ROI","Time","FolderName","Fixative","Threshold
                   "Perc_VolumeChange","Mean_Region","Sd_mean_Region",...
                   "SEM_mean_Region","Median_Region","Sd_median_Region","SEM_median_Region"];
 
+assert_output_folder_does_not_contain_inputs(input_folder_list, output_folder);
+
 if ~exist(output_folder,'dir')
     mkdir(output_folder);
-else
+elseif ~is_existing_tissue_summary_available(params)
     rmdir(output_folder,'s');
     mkdir(output_folder);
 end
@@ -166,4 +168,25 @@ if params.tissue_class_analysis_only
     get_Figure_fromTable_FastMode(params.TStable,params);
 end
 
+end
+
+function assert_output_folder_does_not_contain_inputs(input_folder_list, output_folder)
+% Avoid deleting TissueReg or any other parent folder that contains analysis inputs.
+    output_abs = append_path_separator(get_absolute_path(output_folder));
+
+    for i = 1:numel(input_folder_list)
+        input_abs = append_path_separator(get_absolute_path(input_folder_list{i}));
+        if strcmp(input_abs, output_abs) || startsWith(input_abs, output_abs)
+            error(['Refusing to clear output folder because it contains an input folder: %s. ', ...
+                   'Use a separate analysis output folder.'], output_folder);
+        end
+    end
+end
+
+function tf = is_existing_tissue_summary_available(params)
+    tf = isfield(params, 'isTSavailable') && params.isTSavailable;
+end
+
+function path_with_sep = append_path_separator(path_in)
+    path_with_sep = fullfile(path_in, '');
 end

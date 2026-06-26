@@ -37,6 +37,15 @@ function metadata = get_analysis_metadata_from_config(brain_config, folder_indic
         end
     end
     
+    invalid_indices = folder_indices(folder_indices < 1 | ...
+        folder_indices > numel(brain_config.folder_names));
+    if ~isempty(invalid_indices)
+        error('get_analysis_metadata_from_config:InvalidIndices', ...
+            ['Invalid folder indices (%s). Map TissueReg folder names to ' ...
+            'brain_config.folder_names before indexing metadata.'], ...
+            mat2str(invalid_indices(:)'));
+    end
+
     % Extract metadata for specified indices
     metadata = struct();
     metadata.time_days = brain_config.days_hh(folder_indices);

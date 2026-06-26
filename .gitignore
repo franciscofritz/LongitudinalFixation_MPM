@@ -5,6 +5,16 @@ Code/TPM_ExVivo/
 TemplateInput_FirstPFA/
 DataTableShrinkage.mat
 
+# Revision — local scan volumes and MPM sidecars (folders kept via .gitkeep)
+Revision/**/*.json
+Revision/**/*.nii
+Revision/**/*.nii.gz
+Revision/**/*.img
+Revision/**/*.hdr
+Revision/**/*.mgz
+Revision/**/*.mgh
+Revision/**/*.log
+
 # MATLAB/editor/generated archives
 *.asv
 Code/*.zip

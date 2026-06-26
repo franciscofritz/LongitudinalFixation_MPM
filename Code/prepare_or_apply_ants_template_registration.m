@@ -510,9 +510,10 @@ function [ref_folder, ref_image, ref_transform_args] = get_reference_for_apply(o
         if ~isempty(insitu_folder)
             ref_folder = insitu_folder;
         end
-        ref_image = find_insitu_reference_image(brain_path);
-        if isempty(ref_image) && ~isempty(opt_mtsat_paths)
-            ref_image = opt_mtsat_paths{1};
+        ref_image = find_insitu_reference_image(brain_path, insitu_dir);
+        if isempty(ref_image)
+            error('prepare_or_apply_ants_template_registration:InsituReferenceNotFound', ...
+                'Could not resolve an in-situ reference image from %s.', insitu_dir);
         end
         ref_transform_args = get_inverse_transform_args(insitu_dir, '');
         return;
@@ -534,8 +535,17 @@ function [ref_folder, ref_image, ref_transform_args] = get_reference_for_apply(o
     end
 end
 
-function ref_image = find_insitu_reference_image(brain_path)
+function ref_image = find_insitu_reference_image(brain_path, insitu_dir)
     ref_image = '';
+    if exist(insitu_dir, 'dir')
+        ref_image = first_matching_path(insitu_dir, { ...
+            '*InverseWarped.nii*', ...
+            '*Warped.nii*', ...
+            '*MTsat.nii*'});
+        if ~isempty(ref_image)
+            return;
+        end
+    end
     candidates = [
         dir(fullfile(brain_path, 'tmp_preprocessing_folder', 'cleaned_masked_tr_*MTsat.nii*'));
         dir(fullfile(brain_path, 'tmp_preprocessing_folder', 'cleaned_masked_th_*MTsat.nii*'));
@@ -557,7 +567,10 @@ function args = get_inverse_transform_args(transform_dir, prefix)
         aff = dir(fullfile(transform_dir, [prefix '*0GenericAffine.mat']));
     end
     wrp = wrp(~contains({wrp.name}, 'Inverse'));
-    if ~isempty(inv)
+    if ~isempty(inv) && ~isempty(aff)
+        args = {sprintf('[%s,1]', fullfile(aff(1).folder, aff(1).name)), ...
+                fullfile(inv(1).folder, inv(1).name)};
+    elseif ~isempty(inv)
         args = {fullfile(inv(1).folder, inv(1).name)};
     elseif ~isempty(wrp) && ~isempty(aff)
         args = {sprintf('[%s,1]', fullfile(aff(1).folder, aff(1).name)), ...

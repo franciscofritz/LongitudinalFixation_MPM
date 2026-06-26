@@ -7,6 +7,10 @@ dates_to_remove = get_dates_to_remove(string(params.brain_name));
 % Load SPM defaults
 spm('defaults', 'FMRI');
 
+autoalign_batch = load_and_fix_job_paths(params.autoalign_job);
+resample_batch = load_and_fix_job_paths(params.resampling_job);
+segmentation_batch = load_and_fix_job_paths(params.segmentation_job);
+
 for indx_folder = 1:numel(folder_list)
     if any(strcmp(dates_to_remove{1},params.timepoint_name{indx_folder}))
         continue;
@@ -203,7 +207,7 @@ for indx_folder = 1:numel(folder_list)
             fprintf('    %s\n', inputs{5,1}{ri});
         end
         
-        spm_jobman('run', params.autoalign_job, inputs{:});
+        spm_jobman('run', autoalign_batch, inputs{:});
         
         % Wait a moment for SPM to finish writing files
         pause(1.0);  % Increased wait time
@@ -414,7 +418,7 @@ for indx_folder = 1:numel(folder_list)
         
         inputs = cell(1,1);
         inputs{1,1} = {mtsat_masked_resampled};
-        jobs = params.resampling_job;
+        jobs = resample_batch;
 
         if (strcmp(params.brain_name,'Brain5') && indx_folder == 1) || ...
             (~strcmp(params.brain_name,'Brain5') && indx_folder == 2)
@@ -449,7 +453,7 @@ for indx_folder = 1:numel(folder_list)
             end
             
             inputs{1,2} = {bc_a_file};
-            jobs = repmat(params.resampling_job,1,2);
+            jobs = {resample_batch, resample_batch};
         end
 
         spm_jobman('run', jobs, inputs{:});
@@ -513,7 +517,7 @@ for indx_folder = 1:numel(folder_list)
                 error('Resampled MTsat file must be .nii (not .nii.gz): %s', mtsat_path);
             end
             inputs{3,1} = {mtsat_path};
-            spm_jobman('run', params.segmentation_job, inputs{:});
+            spm_jobman('run', segmentation_batch, inputs{:});
 
             resampled_segments = dir(fullfile(folder_list_out{indx_folder},'**','c*nii'));
             arrayfun(@(f) gzip(fullfile(f.folder, f.name)), resampled_segments);

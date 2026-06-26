@@ -3,8 +3,9 @@
 % spm SPM - SPM25 (25.01.02)
 % cfg_basicio BasicIO - Unknown
 %-----------------------------------------------------------------------
+paths = ensure_job_paths();
 matlabbatch{1}.spm.tools.hmri.autoreor.reference = '<UNDEFINED>';
-matlabbatch{1}.spm.tools.hmri.autoreor.template = {'/home/lagos/Documents/MATLAB/spm12/canonical/avg152T1.nii,1'};
+matlabbatch{1}.spm.tools.hmri.autoreor.template = spm_canonical_template_spec(paths);
 matlabbatch{1}.spm.tools.hmri.autoreor.other = {''};
 matlabbatch{1}.spm.tools.hmri.autoreor.output.outdir = '<UNDEFINED>';
 matlabbatch{1}.spm.tools.hmri.autoreor.dep = 'individual';

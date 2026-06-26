@@ -20,8 +20,6 @@ path_code_jobfile = paths.job_folder;
 clim_for_videos = {[0,4];[0,5];[0,40];[0,20000];[0,20]};
 % filenames per time-point
 P_name = cellstr(MPMoutname);
-all_timepoints = dir(fullfile(fileparts(pthout),'Nii_MPM'));
-all_timepoints(ismember({all_timepoints.name}','.') | ismember({all_timepoints.name}','..')) = [];
 
 % MPM parameter name
 P_MPM = {'_MTsat';  % magnetisaiton transfer saturation map in % 
@@ -68,7 +66,7 @@ switch step_number
     case 3 % Threshold MPMs and bias field removal for A
         step_options.jobpath = {fullfile(path_code_jobfile,'get_AmapBiasCorrected_and_BrainMasked_job.m')};
         step_options.MPM_names = P_MPM;
-        step_options.file_name = {all_timepoints.name}';
+        step_options.file_name = P_name;
         
         % Note: Transformations are now applied in step 2, so no transformation logic needed here
         
@@ -163,12 +161,12 @@ switch step_number
         step_options.tissue_reg_path = tissue_reg_path;
         step_options.tissue_reg_folder = tissue_reg_folder;
 
-        Previous_table = dir(fullfile(tissue_reg_path,'*_TableSummary*.mat'));
+        Previous_table = dir(fullfile(analysis_folder_path,'*_TableSummary*.mat'));
         step_options.isTSavailable = 0;
 
         if ~isempty(Previous_table) && any(contains({Previous_table.name},'wTS'))
             disp('Table summary for tissue class exists. It will be loaded');
-            TStable_file = dir(fullfile(tissue_reg_path,'*_TableSummaryMPMs_wTS*.mat'));
+            TStable_file = dir(fullfile(analysis_folder_path,'*_TableSummaryMPMs_wTS*.mat'));
             if ~isempty(TStable_file)
                 step_options.TStable = fullfile(TStable_file(end).folder,TStable_file(end).name);
                 step_options.isTSavailable = 1;

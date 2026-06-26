@@ -3,7 +3,7 @@
 clc; clear; close all;
 addpath(genpath(fullfile(pwd,'Code')));
 
-analysis_folder_name = '250515_TissueReg'; % Mandatory folder in all loaded brain folders.
+analysis_folder_name = '260108_Analysis';%'250515_TissueReg'; % Mandatory folder in all loaded brain folders.
 analyzed_data_folders = find_analyzed_data_folders(analysis_folder_name);
 
 run_preprocessing_response = input('Is it preprocessing required? [y]: ','s');
@@ -66,8 +66,8 @@ end
 
 function preprocessing_options = build_preprocessing_options()
     preprocessing_options.clean_tmp_dir = 1;
-    preprocessing_options.steps_to_execute = [3];
-    preprocessing_options.analysis_date = '250515';
+    preprocessing_options.steps_to_execute = 6;
+    preprocessing_options.analysis_date = '260108';
     preprocessing_options.analyse_only = [];
     preprocessing_options.tissue_class_analysis_only = 1;
     preprocessing_options.sub_space_analysis = 0;

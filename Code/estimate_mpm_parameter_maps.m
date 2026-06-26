@@ -24,17 +24,11 @@ spm('defaults', 'FMRI');
 % FJv25: Denoising is mandatory, therefore the B0-B1 nii files are
 % recovered from the original folder.
 for indx_folder = 1:numel(folder_list)
-    % #region agent log
-    debug_log('estimate_mpm_parameter_maps.m:26', 'Finding MPM input files', struct('folder_idx', indx_folder, 'original_folder', params.originalNiiFolder{indx_folder}), 'C', 'run1');
-    % #endregion
     B1dat = dir(fullfile(params.originalNiiFolder{indx_folder},'mfc_seste_b1map_v1e*','s*.nii'));
     B0dat = dir(fullfile(params.originalNiiFolder{indx_folder},'gre_field_map3mmfilterM_00*','s*.nii'));    
     mtwdat = dir(fullfile(folder_list{indx_folder},'mfc_3dflash_v1kMT*','Lcpca*.nii'));
     pdwdat = dir(fullfile(folder_list{indx_folder},'mfc_3dflash_v1kPD*','Lcpca*.nii'));
     t1wdat = dir(fullfile(folder_list{indx_folder},'mfc_3dflash_v1kT1*','Lcpca*.nii'));
-    % #region agent log
-    debug_log('estimate_mpm_parameter_maps.m:31', 'MPM files found', struct('B1_count', numel(B1dat), 'B0_count', numel(B0dat), 'mtw_count', numel(mtwdat), 'pdw_count', numel(pdwdat), 't1w_count', numel(t1wdat)), 'C', 'run1');
-    % #endregion
 
     if ~exist(folder_list_out{indx_folder},'dir')
         mkdir(folder_list_out{indx_folder});

@@ -357,32 +357,14 @@ for indx_folder = 1:nrun
         if ~exist(seg_file, 'file')
             seg_file = fullfile(folder_list_out{indx_folder}, 'synthseg_seg.nii.gz');
         end
-        % #region agent log
-        debug_log('threshold_mask_and_bias_correct_mpm_maps.m:114', 'Synthseg skipped - mask exists', struct('mask_file', mask_file_nii, 'mask_exists', exist(mask_file_nii, 'file')), 'E', 'run1');
-        % #endregion
     else
         % Mask doesn't exist, run synthseg
         disp(['. Running mri_synthseg for brain masking on folder ' timepoint_folder]);
         mtsat_file_fullpath = fullfile(folder_list_out{indx_folder}, mtsat_for_masking);
-        % #region agent log
-        debug_log('threshold_mask_and_bias_correct_mpm_maps.m:114', 'Synthseg entry', struct('folder_idx', indx_folder, 'mtsat_file', mtsat_file_fullpath, 'file_exists', exist(mtsat_file_fullpath, 'file')), 'E', 'run1');
-        % #endregion
-        
-        % Run synthseg
-        try
-            [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file_fullpath, ...
-                                                                folder_list_out{indx_folder}, ...
-                                                                brain_path, ...
-                                                                params.synthseg_options);
-            % #region agent log
-            debug_log('threshold_mask_and_bias_correct_mpm_maps.m:121', 'Synthseg completed', struct('mask_file', mask_file, 'seg_file', seg_file, 'mask_exists', exist(mask_file, 'file')), 'E', 'run1');
-            % #endregion
-        catch ME
-            % #region agent log
-            debug_log('threshold_mask_and_bias_correct_mpm_maps.m:125', 'Synthseg failed', struct('error_msg', ME.message, 'error_id', ME.identifier), 'E', 'run1');
-            % #endregion
-            rethrow(ME);
-        end
+        [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file_fullpath, ...
+                                                            folder_list_out{indx_folder}, ...
+                                                            brain_path, ...
+                                                            params.synthseg_options);
         
         % Decompress mask if needed
         if endsWith(mask_file, '.gz')
@@ -575,14 +557,8 @@ end
 % ===== STEP 3: Run bias correction (batches 1-2, originally 5-6) =====
 disp('. Running bias correction on masked A maps...');
 for indx_job = 1:nrun
-    % #region agent log
-    debug_log('threshold_mask_and_bias_correct_mpm_maps.m:200', 'Bias correction entry', struct('job_idx', indx_job, 'job_file', jobs{indx_job}), 'F', 'run1');
-    % #endregion
     % Load job file
     job_batch = load_and_fix_job_paths(jobs{indx_job});
-    % #region agent log
-    debug_log('threshold_mask_and_bias_correct_mpm_maps.m:205', 'Job batch loaded', struct('num_batches', length(job_batch)), 'F', 'run1');
-    % #endregion
     
     % Modified job file now contains only batches 5-6 (renumbered as 1-2)
     % Batch 1 (original 5): Bias correction on masked A - generates bias field

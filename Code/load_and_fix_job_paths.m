@@ -22,45 +22,24 @@ function matlabbatch = load_and_fix_job_paths(job_file_path)
         error('Job file not found: %s', job_file_path);
     end
     
-    % Set paths variable for job files to use
-    paths_local = paths;
+    % Expose paths to job files (same pattern as create_MPM_job.m)
     
-    % Run the job file to create matlabbatch
-    % Use evalc to capture output and run in current function workspace
-    evalc(sprintf('run(''%s'')', job_file_path));
+    % Run the job file to create matlabbatch (avoid sprintf path escaping on Windows)
+    evalc('run(job_file_path);');
     
     % Check if matlabbatch was created
     if ~exist('matlabbatch', 'var')
         error('Job file did not create matlabbatch variable: %s', job_file_path);
     end
     
-    % Common path replacements
-    old_spm_path = '/home/lagos/Documents/MATLAB/spm12';
-    new_spm_path = paths.spm_path;
-    
-    old_hmri_b1 = '/home/lagos/Documents/MATLAB/spm12/toolbox/hMRI-toolbox/config/local/hmri_b1_local_exvivo_defaults.m';
-    new_hmri_b1 = paths.hmri_b1_config;
-    
-    old_tpm_base = '/home/lagos/Documents/MATLAB/spm12/tpm/TPM.nii';
-    new_tpm_base = paths.spm_tpm;
-    
-    old_canonical_base = '/home/lagos/Documents/MATLAB/spm12/canonical';
-    new_canonical_base = paths.spm_canonical;
-    
-    % Also handle lowercase variant
-    old_spm_path_lower = '/home/lagos/matlab/spm12';
-    old_tpm_base_lower = '/home/lagos/matlab/spm12/tpm/TPM.nii';
-    
-    % Recursively replace paths in the batch structure
-    matlabbatch = replace_paths_in_structure(matlabbatch, old_spm_path, new_spm_path);
-    matlabbatch = replace_paths_in_structure(matlabbatch, old_hmri_b1, new_hmri_b1);
-    matlabbatch = replace_paths_in_structure(matlabbatch, old_tpm_base, new_tpm_base);
-    matlabbatch = replace_paths_in_structure(matlabbatch, old_canonical_base, new_canonical_base);
-    
-    % Handle lowercase variants
-    if ~strcmpi(old_spm_path_lower, old_spm_path)
-        matlabbatch = replace_paths_in_structure(matlabbatch, old_spm_path_lower, new_spm_path);
-        matlabbatch = replace_paths_in_structure(matlabbatch, old_tpm_base_lower, new_tpm_base);
+    % Replace legacy hardcoded paths (centralized mapping)
+    replacements = legacy_job_path_replacements(paths);
+    for i = 1:size(replacements, 1)
+        old_path = replacements{i, 1};
+        new_path = replacements{i, 2};
+        if ~strcmp(old_path, new_path)
+            matlabbatch = replace_paths_in_structure(matlabbatch, old_path, new_path);
+        end
     end
     
     % Return the fixed matlabbatch

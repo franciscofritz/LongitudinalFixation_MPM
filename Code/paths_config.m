@@ -14,6 +14,8 @@ function paths = paths_config()
 %       paths.atlas_folder - Atlases folder path
 %       paths.ants_script - ANTS registration script path
 %       paths.spm_canonical - SPM canonical images folder
+%       paths.tpm_exvivo_folder - Ex-vivo TPM priors folder (Code/TPM_ExVivo)
+%       paths.spm_avg152_template - SPM avg152T1.nii canonical template path
 %
 %   This function uses check_spm_hmri_installation() to get SPM paths
 %   and builds all other paths relative to the script location.
@@ -42,10 +44,18 @@ function paths = paths_config()
     paths.hmri_b1_config = hmri_b1_config;
     paths.spm_tpm = spm_tpm;
     paths.spm_canonical = fullfile(spm_path, 'canonical');
+    paths.tpm_exvivo_folder = fullfile(code_folder, 'TPM_ExVivo');
+    paths.spm_avg152_template = fullfile(paths.spm_canonical, 'avg152T1.nii');
     
     % Verify critical paths exist
     if ~exist(paths.job_folder, 'dir')
         warning('JobFolder not found at: %s', paths.job_folder);
+    end
+    
+    if ~exist(paths.tpm_exvivo_folder, 'dir')
+        warning(['Ex-vivo TPM folder not found at: %s. ', ...
+            'Steps using ex-vivo segmentation priors will fail until it is present.'], ...
+            paths.tpm_exvivo_folder);
     end
     
     if ~exist(paths.ants_script, 'file') && exist([paths.ants_script '.sh'], 'file')

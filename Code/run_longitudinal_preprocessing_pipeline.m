@@ -6,30 +6,9 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         'If it is not correct, please stop the process now']);
     disp('===============================================================');
        
-    params.GetSubfolder_List = 1;
-    params.FolderName = 'Nii_MPM';
-    params.onlyfolder = 1;
-    params.BrainFolderPath = brain_path;
     [~, params.Brain_Name] = fileparts(brain_path);
-    [~, raw_timepoint_paths] = get_FileandFoldersList(params);
-    timepoint_names = cell(numel(raw_timepoint_paths),1);
-
-    if strcmp(version('-release'),'2020b')
-        [~,timepoint_names,~] = fileparts(raw_timepoint_paths);
-    else
-        for nii_indx = 1:length(raw_timepoint_paths)
-            [~,timepoint_names{nii_indx},~] = fileparts(raw_timepoint_paths{nii_indx});
-        end
-    end
-
     brain_output_dir = brain_path;
     preprocessing_work_dir = fullfile(brain_path,'tmp_preprocessing_folder');
-    
-    % In case that only a sub-selection of folders will be analysed
-    if ~isempty(pipeline_options.analyse_only)
-        raw_timepoint_paths(~contains(timepoint_names(:),pipeline_options.analyse_only)) = [];
-        timepoint_names(~contains(timepoint_names(:),pipeline_options.analyse_only)) = [];
-    end
    
     % Folder names for each step - a date is added in case this code is run
     % more than once per brain:
@@ -63,6 +42,20 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
     % The config file contains all metadata needed for preprocessing and analysis
     brain_config = load_brain_config(brain_path);
     days_hh = brain_config.days_hh;
+
+    step_context.steps_to_run = pipeline_options.steps_to_execute;
+    step_context.step_folder_names = step_folder_names;
+    step_context.preprocessing_work_dir = preprocessing_work_dir;
+    step_context.brain_output_dir = brain_output_dir;
+    [timepoint_names, raw_timepoint_paths, ~] = resolve_pipeline_timepoints( ...
+        brain_path, brain_config, pipeline_options, step_context);
+
+    if isempty(timepoint_names)
+        error(['No timepoints available for the requested pipeline steps. ' ...
+            'Check brain_config.folder_names, Nii_MPM, or step input folders.']);
+    end
+
+    fprintf('Resolved %d timepoint(s) for pipeline execution.\n', numel(timepoint_names));
     
     %-FJv23(08.03): This checking is "special", since in-situ and ex-vivo was acquired the same day.
     % This ocurrs for HH3 and HH6.
@@ -76,9 +69,13 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         'threshold_2ch_segment_job.m' newline 'TissueProbability_afterRegistration.m' newline ...
         'create_MPM_job.m' newline 'These are located in: ' fullfile(pwd,'Code','JobFolder')]);
     
-    str = input('If jobfiles are ok or changed acordingly? (Y/N) [Y]:','s');
-    if isempty(str)
+    if is_batch_pipeline_run()
         str = 'Y';
+    else
+        str = input('If jobfiles are ok or changed acordingly? (Y/N) [Y]:','s');
+        if isempty(str)
+            str = 'Y';
+        end
     end
     
     if strcmp(str,'N')
@@ -251,19 +248,10 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % Step 0: Denoising
     if any(pipeline_options.steps_to_execute == 0)
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:94', 'Step 0 entry', struct('num_folders', numel(raw_timepoint_paths), 'output_path', step_folder_names{1}), 'A', 'run1');
-        % #endregion
         [step_options, ~] = build_preprocessing_step_options(0,preprocessing_work_dir,step_folder_names,timepoint_names,[]);
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:97', 'Step 0 params retrieved', struct('has_jobpath', isfield(step_options, 'jobpath'), 'jobpath', step_options.jobpath), 'B', 'run1');
-        % #endregion
         denoise_raw_mpm_nii_series(raw_timepoint_paths,...
                                     fullfile(brain_output_dir,step_folder_names{1},timepoint_names),...
                                     step_options);
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:99', 'Step 0 completed', struct(), 'A', 'run1');
-        % #endregion
     else
         disp("=== Denoising on the nii files pre-MPM calculation step skipped ===")
     end
@@ -271,19 +259,10 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % Step 1: create MPM maps
     if any(pipeline_options.steps_to_execute == 1)
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:105', 'Step 1 entry', struct('input_path', step_folder_names{1}, 'output_path', step_folder_names{2}), 'C', 'run1');
-        % #endregion
         [step_options, ~] = build_preprocessing_step_options(1,preprocessing_work_dir,step_folder_names,timepoint_names,[]);
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:108', 'Step 1 params retrieved', struct('has_jobpath', isfield(step_options, 'jobpath'), 'copydata', step_options.copydata), 'C', 'run1');
-        % #endregion
         estimate_mpm_parameter_maps(fullfile(brain_output_dir,step_folder_names{1},timepoint_names),...
                    fullfile(brain_output_dir,step_folder_names{2},timepoint_names),...
                    step_options);
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:111', 'Step 1 completed', struct(), 'C', 'run1');
-        % #endregion
         
 %         Make_Video(fullfile(preprocessing_work_dir,step_folder_names{1},timepoint_names),...
 %                    fullfile(brain_output_dir,auxiliary_folder_names{1}),video_options);
@@ -294,9 +273,6 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % Step 2: Apply rigid transformations to ALL MPM maps
     if any(pipeline_options.steps_to_execute == 2)
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:136', 'Step 2 entry', struct('input_path', step_folder_names{2}), 'D', 'run1');
-        % #endregion
         % Validation already done at start - proceed with transformation
         % Step 2: Transform files from OriginalMPM and save to TransformedMPM (in tmp_preprocessing_folder)
         % This preserves the original MPM files and creates transformed copies
@@ -308,15 +284,9 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
             mkdir(fullfile(preprocessing_work_dir,step_folder_names{3}));
         end
         
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:141', 'Step 2 params retrieved', struct('has_transformations', isfield(step_options, 'Matrix_Transformation')), 'D', 'run1');
-        % #endregion
         apply_rigid_transforms_to_mpm_maps(fullfile(brain_output_dir,step_folder_names{2},timepoint_names),...
                                    fullfile(preprocessing_work_dir,step_folder_names{3},timepoint_names),...
                                    step_options);
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:145', 'Step 2 completed', struct(), 'D', 'run1');
-        % #endregion
     else
         disp("=== Apply rigid transformations to MPM maps step skipped ===")
     end
@@ -324,9 +294,6 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % Step 3: Threshold the MPM maps
     if any(pipeline_options.steps_to_execute == 3)
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:119', 'Step 3 entry', struct('threshold_path', step_folder_names{3}, 'output_path', step_folder_names{4}), 'D', 'run1');
-        % #endregion
         
         % Step 3 input: TransformedMPM folder (from step 2) or OriginalMPM (if step 2 skipped)
         % Output: ThresholdMPM folder with th_tr_* files (thresholded transformed) or th_* files (if not transformed)
@@ -375,15 +342,9 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         [step_options, ~] = build_preprocessing_step_options(3,preprocessing_work_dir,step_folder_names,timepoint_names,[]); 
         step_options.brain_name = params.Brain_Name;
         step_options.brain_path = brain_path;  % Pass brain_path for loading config
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:140', 'Step 3 calling get_segments', struct('has_synthseg_options', isfield(step_options, 'synthseg_options')), 'E', 'run1');
-        % #endregion
         threshold_mask_and_bias_correct_mpm_maps(input_folders,...
                                         fullfile(preprocessing_work_dir,step_folder_names{4},timepoint_names),...
                                                 step_options);
-        % #region agent log
-        debug_log('run_longitudinal_preprocessing_pipeline.m:143', 'Step 3 completed', struct(), 'D', 'run1');
-        % #endregion
         
     %    Make_Video(fullfile(preprocessing_work_dir,auxiliary_folder_names{4},timepoint_names),...
     %               fullfile(brain_output_dir,auxiliary_folder_names{1}),video_options);
@@ -439,12 +400,15 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         [step_options, ~] = build_preprocessing_step_options(6,preprocessing_work_dir,step_folder_names,timepoint_names,auxiliary_folder_names);
 
         tissue_reg_path = step_options.tissue_reg_path;
-        analysis_timefolders = dir(tissue_reg_path);
-        keep = [analysis_timefolders.isdir] & ~ismember({analysis_timefolders.name}, {'.', '..'});
-        analysis_timefolders = analysis_timefolders(keep);
-        analysis_timepoint_names = {analysis_timefolders.name}';
-        [~, indx_time] = ismember(analysis_timepoint_names, timepoint_names);
+        config_folder_names = cellstr(step_options.brain_config.folder_names(:));
+        [analysis_timepoint_names, indx_time, ignored_names] = resolve_tissue_reg_timepoints_for_analysis( ...
+            tissue_reg_path, config_folder_names);
+        if isempty(analysis_timepoint_names)
+            error(['Step 6: No TissueReg timepoints matched brain_config.folder_names. ' ...
+                'Check folder naming in %s.'], tissue_reg_path);
+        end
         step_options.time_tissue_indx = indx_time;
+        step_options.folder_names = analysis_timepoint_names;
 
         % Use defaults if MainCode does not provide these (e.g. MainCode_PreProcessing_Analysis_and_Figures)
         if isfield(pipeline_options,'tissue_class_analysis_only')
@@ -459,9 +423,9 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         end
         disp('FAST MODE ACTIVATED!');
 
-        % Load from and save tables to latest YYMMDD_TissueReg folder
+        % Load MPMs from TissueReg, but write analysis outputs outside it.
         summarize_tissuewise_mpm_metrics_in_template_space(fullfile(tissue_reg_path, analysis_timepoint_names),...
-                                           tissue_reg_path,...
+                                           step_options.analysis_folder,...
                                            step_options);
 
 %         Fast_DataAnalysis_perBrain({fullfile(brain_output_dir,step_folder_names{4},timepoint_names(1:end-2));...
@@ -486,4 +450,10 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         end
     
     end
+end
+
+function tf = is_batch_pipeline_run()
+    tf = ispc && ~usejava('desktop') ...
+        || strcmpi(getenv('SKIP_PIPELINE_PROMPTS'), '1') ...
+        || strcmpi(getenv('SKIP_PIPELINE_PROMPTS'), 'true');
 end

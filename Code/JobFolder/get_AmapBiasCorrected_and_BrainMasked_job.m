@@ -3,6 +3,7 @@
 % spm SPM - SPM12 (6906)
 % cfg_basicio BasicIO - Unknown
 %-----------------------------------------------------------------------
+paths = ensure_job_paths();
 matlabbatch{1}.spm.spatial.preproc.channel(1).vols = '<UNDEFINED>';
 matlabbatch{1}.spm.spatial.preproc.channel(1).biasreg = 1;
 matlabbatch{1}.spm.spatial.preproc.channel(1).biasfwhm = 60;
@@ -11,15 +12,15 @@ matlabbatch{1}.spm.spatial.preproc.channel(2).vols = '<UNDEFINED>';
 matlabbatch{1}.spm.spatial.preproc.channel(2).biasreg = 0.01;
 matlabbatch{1}.spm.spatial.preproc.channel(2).biasfwhm = 40;
 matlabbatch{1}.spm.spatial.preproc.channel(2).write = [1 0];
-matlabbatch{1}.spm.spatial.preproc.tissue(1).tpm = {'/home/lagos/Documents/MATLAB/spm12/tpm/TPM.nii,1'};
+matlabbatch{1}.spm.spatial.preproc.tissue(1).tpm = spm_tpm_volume_spec(paths, 1);
 matlabbatch{1}.spm.spatial.preproc.tissue(1).ngaus = 1;
 matlabbatch{1}.spm.spatial.preproc.tissue(1).native = [0 0];
 matlabbatch{1}.spm.spatial.preproc.tissue(1).warped = [0 0];
-matlabbatch{1}.spm.spatial.preproc.tissue(2).tpm = {'/home/lagos/Documents/MATLAB/spm12/tpm/TPM.nii,2'};
+matlabbatch{1}.spm.spatial.preproc.tissue(2).tpm = spm_tpm_volume_spec(paths, 2);
 matlabbatch{1}.spm.spatial.preproc.tissue(2).ngaus = 1;
 matlabbatch{1}.spm.spatial.preproc.tissue(2).native = [0 0];
 matlabbatch{1}.spm.spatial.preproc.tissue(2).warped = [0 0];
-matlabbatch{1}.spm.spatial.preproc.tissue(3).tpm = {'/projects/crunchie/FrankProjects/LongitudinalDeformation_HHBrains/Code/TPM_ExVivo/eTPM_ExVivo_TPM3to6.nii,1'};
+matlabbatch{1}.spm.spatial.preproc.tissue(3).tpm = exvivo_tpm_spec(paths, 'eTPM_ExVivo_TPM3to6.nii');
 matlabbatch{1}.spm.spatial.preproc.tissue(3).ngaus = 2;
 matlabbatch{1}.spm.spatial.preproc.tissue(3).native = [0 0];
 matlabbatch{1}.spm.spatial.preproc.tissue(3).warped = [0 0];

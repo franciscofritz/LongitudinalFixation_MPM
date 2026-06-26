@@ -9,10 +9,7 @@ matlabbatch{2}.spm.tools.hmri.create_mpm.subj.sensitivity.RF_us = '-';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b1input = '<UNDEFINED>';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b0input = '<UNDEFINED>';
 % Get paths dynamically - paths variable must be set by calling function
-% If paths not set, try to get it from paths_config
-if ~exist('paths', 'var')
-    paths = paths_config();
-end
+paths = ensure_job_paths();
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.b1_type.i3D_EPI.b1parameters.b1defaults = {paths.hmri_b1_config};
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.raw_mpm.MT = '<UNDEFINED>';
 matlabbatch{2}.spm.tools.hmri.create_mpm.subj.raw_mpm.PD = '<UNDEFINED>';
