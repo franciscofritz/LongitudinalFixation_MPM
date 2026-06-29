@@ -1,8 +1,9 @@
 function cmd = build_ants_compose_cmd(ref_image, output_warp, transform_chain)
 %BUILD_ANTS_COMPOSE_CMD  Build ANTs ComposeMultiTransform command (3D).
 %
-%   transform_chain: cell of file paths, or struct('path', ..., 'inverse', true|false).
-%   Inverse affines use the -i flag; warps are positional paths after -R.
+%   transform_chain: ComposeMultiTransform order after -R (see
+%   build_shrinkage_transform_chain_to_first_pfa). Supports bracket tokens
+%   '[affine.mat,1]' and struct(..., 'inverse', true) for -i affines.
 %   ref_image must be an uncompressed .nii path (use decompress_nifti_gz first).
 
     parts = {

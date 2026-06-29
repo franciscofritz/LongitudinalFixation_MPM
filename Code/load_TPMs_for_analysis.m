@@ -4,7 +4,6 @@ function [anLR_masks, BrainMask] = load_TPMs_for_analysis(input_folder_segments)
 % antsApplyTransforms identity reslice as Step 4 (prepare_or_apply_ants_template_registration).
 
     timepoint_folder = fileparts(input_folder_segments);
-    ref_mpm = '';
     ref_mpm = first_matching_path(timepoint_folder, { ...
         'anLR_*MTsat*.nii*', 'optAntsLR*MTsat*.nii*', ...
         'anLR_*R1*.nii*', 'optAntsLR*R1*.nii*', ...
@@ -43,16 +42,4 @@ function [anLR_masks, BrainMask] = load_TPMs_for_analysis(input_folder_segments)
     end
 
     BrainMask = sum(anLR_masks,4) > 0.9;
-end
-
-function file_path = first_matching_path(folder_path, patterns)
-    file_path = '';
-    for k = 1:numel(patterns)
-        files = dir(fullfile(folder_path, patterns{k}));
-        files = files(~[files.isdir]);
-        if ~isempty(files)
-            file_path = fullfile(files(1).folder, files(1).name);
-            return;
-        end
-    end
 end

@@ -17,7 +17,8 @@ function relative_volumes = get_TissueShrinkage(jacobian_folder, tpm_folder, tpm
     wm_vol = read_nifti_volume(find_tpm_file(tpm_folder, 'c2'));
     dGM_vol = read_nifti_volume(find_tpm_file(tpm_folder, 'c3'));
 
-    jac_vol = reslice_volume_to_match_if_needed(jac_vol, jac_file, cGM_vol, find_tpm_file(tpm_folder, 'c1'));
+    tpm_ref_file = find_tpm_file(tpm_folder, 'c1');
+    jac_vol = align_jacobian_volume_to_tpm_grid(jac_vol, jac_file, tpm_ref_file);
 
     relative_volumes = [
         mean_jacobian_in_mask(jac_vol, dGM_vol, tpm_threshold);
@@ -76,21 +77,14 @@ function tpm_file = find_tpm_file(folder, class_prefix)
     tpm_file = fullfile(files(1).folder, files(1).name);
 end
 
-function vol_out = reslice_volume_to_match_if_needed(vol_in, vol_in_path, vol_ref, vol_ref_path)
-    if isequal(size(vol_in), size(vol_ref))
+function vol_out = align_jacobian_volume_to_tpm_grid(vol_in, jac_path, tpm_ref_path)
+    if nifti_volumes_share_grid(jac_path, tpm_ref_path)
         vol_out = vol_in;
         return;
     end
 
-    tmp_dir = fileparts(vol_in_path);
-    tmp_jac = fullfile(tmp_dir, '_tmp_jac_reslice.nii');
-    cmd = sprintf('antsApplyTransforms -d 3 -r "%s" -n Linear -i "%s" -o "%s"', ...
-        vol_ref_path, vol_in_path, tmp_jac);
-    [status, message] = system(cmd);
-    if status ~= 0 || ~exist(tmp_jac, 'file')
-        error('get_TissueShrinkage:ResliceFailed', ...
-            'Failed to reslice Jacobian to TPM grid: %s', message);
-    end
-    vol_out = read_nifti_volume(tmp_jac);
-    delete(tmp_jac);
+    error('get_TissueShrinkage:GridMismatch', ...
+        ['Jacobian and TPM grids differ (%s vs %s). ', ...
+         'Use method-specific TPM folders (tpms_ants_native / tpms_spm_resamp).'], ...
+        jac_path, tpm_ref_path);
 end

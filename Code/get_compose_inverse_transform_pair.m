@@ -1,5 +1,8 @@
 function chain = get_compose_inverse_transform_pair(transform_dir, prefix)
-%GET_COMPOSE_INVERSE_TRANSFORM_PAIR  ComposeMultiTransform chain for inverse maps.
+%GET_COMPOSE_INVERSE_TRANSFORM_PAIR  ComposeMultiTransform template->subject leg.
+%
+%   Order for ComposeMultiTransform: -i affine, then inverse warp.
+%   Not interchangeable with get_inverse_transform_args (antsApplyTransforms).
 
     if nargin < 2
         prefix = '';
@@ -9,7 +12,7 @@ function chain = get_compose_inverse_transform_pair(transform_dir, prefix)
     chain = {};
     if ~isempty(files.inv_warp) && ~isempty(files.affine)
         chain = {
-            files.inv_warp
-            struct('path', files.affine, 'inverse', true)};
+            struct('path', files.affine, 'inverse', true)
+            files.inv_warp};
     end
 end

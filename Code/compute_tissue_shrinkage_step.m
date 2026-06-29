@@ -8,6 +8,11 @@ function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_d
     shrinkage_ctx = resolve_shrinkage_timepoints(brain_config);
     [~, brain_name] = fileparts(brain_path);
 
+    steps_to_run = [];
+    if isfield(params, 'steps_to_execute') && ~isempty(params.steps_to_execute)
+        steps_to_run = params.steps_to_execute(:)';
+    end
+
     analysis_date = '';
     if isfield(params, 'analysis_date') && ~isempty(params.analysis_date)
         analysis_date = params.analysis_date;
@@ -31,15 +36,18 @@ function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_d
     ensure_shrinkage_directories(shrinkage_paths);
 
     threshold_mpm_root = fullfile(preprocessing_work_dir, step_folder_names{4});
-    [tissue_reg_name, ~] = get_latest_tissue_reg_folder(brain_path);
-    if isempty(tissue_reg_name)
-        error('compute_tissue_shrinkage_step:MissingTissueReg', ...
-            'No *_TissueReg folder found under %s. Run step 4-N first.', brain_path);
-    end
-    tissue_reg_root = fullfile(brain_path, tissue_reg_name);
+    longreg_root = fullfile(preprocessing_work_dir, step_folder_names{6});
 
-    tpm_folder = ensure_first_pfa_tpms_for_shrinkage( ...
-        threshold_mpm_root, shrinkage_paths.tpms_first_pfa, brain_path, tissue_reg_root, params);
+    tpm_folder_ants = ensure_tpms_for_ants_shrinkage( ...
+        threshold_mpm_root, shrinkage_paths.tpms_ants_native, brain_path, ...
+        preprocessing_work_dir, analysis_date_prefix);
+    tpm_folder_spm = ensure_tpms_for_spm_shrinkage( ...
+        longreg_root, shrinkage_paths.tpms_spm_resamp, brain_path);
+
+    compute_ants_rv = shrinkage_method_is_active( ...
+        'ants', steps_to_run, shrinkage_paths.ants_composite, shrinkage_ctx);
+    compute_spm_rv = shrinkage_method_is_active( ...
+        'spm', steps_to_run, spm_shrinkage_root, shrinkage_ctx);
 
     result = struct();
     result.shrinkage_paths = shrinkage_paths;
@@ -47,40 +55,104 @@ function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_d
     result.ants_table_path = '';
     result.figure_paths = struct();
 
-    spm_rows = build_shrinkage_table_rows( ...
-        shrinkage_ctx, spm_shrinkage_root, tpm_folder, TPM_THRESHOLD, 'spm', ROI_NAMES);
+    if compute_spm_rv
+        spm_rows = build_shrinkage_table_rows( ...
+            shrinkage_ctx, spm_shrinkage_root, tpm_folder_spm, TPM_THRESHOLD, 'spm', ROI_NAMES);
+        if isempty(spm_rows)
+            warning('compute_tissue_shrinkage_step:NoSpmRows', ...
+                'SPM shrinkage computation produced no rows; writing all-zero rV_SPM.');
+            spm_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+        end
+    else
+        fprintf('Step 5.5: SPM shrinkage not available; writing all-zero rV_SPM.\n');
+        spm_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+    end
     if ~isempty(spm_rows)
         result.spm_table_path = save_shrinkage_table( ...
             spm_rows, shrinkage_paths.tables, brain_name, 'rVSPM');
-    else
-        warning('compute_tissue_shrinkage_step:NoSpmData', ...
-            'SPM Jacobians not found under %s; rVSPM table skipped.', spm_shrinkage_root);
     end
 
-    ants_rows = build_shrinkage_table_rows( ...
-        shrinkage_ctx, shrinkage_paths.ants_composite, tpm_folder, TPM_THRESHOLD, 'ants', ROI_NAMES);
+    if compute_ants_rv
+        ants_rows = build_shrinkage_table_rows( ...
+            shrinkage_ctx, shrinkage_paths.ants_composite, tpm_folder_ants, TPM_THRESHOLD, 'ants', ROI_NAMES);
+        if isempty(ants_rows)
+            warning('compute_tissue_shrinkage_step:NoAntsRows', ...
+                'ANTs shrinkage computation produced no rows; writing all-zero rV_ANTs.');
+            ants_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+        end
+    else
+        fprintf('Step 5.5: ANTs shrinkage not available; writing all-zero rV_ANTs.\n');
+        ants_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+    end
     if ~isempty(ants_rows)
         result.ants_table_path = save_shrinkage_table( ...
             ants_rows, shrinkage_paths.tables, brain_name, 'rVANTs');
-    else
-        warning('compute_tissue_shrinkage_step:NoAntsData', ...
-            'ANTs Jacobians not found under %s; rVANTs table skipped.', shrinkage_paths.ants_composite);
     end
 
     if isempty(result.spm_table_path) && isempty(result.ants_table_path)
         error('compute_tissue_shrinkage_step:NoShrinkageData', ...
-            'Neither SPM nor ANTs shrinkage data available.');
+            'Neither SPM nor ANTs shrinkage tables could be written.');
     end
 
-    if ~isempty(result.spm_table_path) && ~isempty(result.ants_table_path)
+    if ~isempty(result.spm_table_path) && ~isempty(result.ants_table_path) && ...
+            compute_spm_rv && compute_ants_rv
         result.figure_paths = plot_rv_method_correlation_figure( ...
             result.spm_table_path, result.ants_table_path, shrinkage_paths.figures, brain_name);
     end
 end
 
+function tf = shrinkage_method_is_active(method, steps_to_run, jacobian_root, shrinkage_ctx)
+    if strcmp(method, 'ants')
+        producing_step = 4;
+    else
+        producing_step = 5;
+    end
+
+    if any(steps_to_run == producing_step)
+        tf = true;
+        return;
+    end
+
+    if shrinkage_step_only_rerun(steps_to_run) && shrinkage_jacobians_exist(method, jacobian_root, shrinkage_ctx)
+        tf = true;
+        return;
+    end
+
+    tf = false;
+end
+
+function tf = shrinkage_step_only_rerun(steps_to_run)
+    tf = any(is_tissue_shrinkage_step(steps_to_run)) && ...
+        ~any(steps_to_run == 4) && ~any(steps_to_run == 5);
+end
+
+function tf = shrinkage_jacobians_exist(method, jacobian_root, shrinkage_ctx)
+    tf = false;
+    if isempty(jacobian_root) || ~exist(jacobian_root, 'dir')
+        return;
+    end
+    for tp_idx = 1:numel(shrinkage_ctx.timepoint_folders)
+        tp_name = shrinkage_ctx.timepoint_folders{tp_idx};
+        jac_folder = fullfile(jacobian_root, tp_name);
+        if ~exist(jac_folder, 'dir')
+            continue;
+        end
+        if strcmp(method, 'ants')
+            jac_files = dir(fullfile(jac_folder, 'JacDet_CompositeToFirstPFA*.nii*'));
+        else
+            jac_files = find_spm_shrinkage_jacobian_files(jac_folder);
+        end
+        if ~isempty(jac_files)
+            tf = true;
+            return;
+        end
+    end
+end
+
 function ensure_shrinkage_directories(shrinkage_paths)
-    dirs = {shrinkage_paths.root, shrinkage_paths.tpms_first_pfa, ...
-            shrinkage_paths.ants_composite, shrinkage_paths.tables, shrinkage_paths.figures};
+    dirs = {shrinkage_paths.root, shrinkage_paths.tpms_ants_native, ...
+            shrinkage_paths.tpms_spm_resamp, shrinkage_paths.ants_composite, ...
+            shrinkage_paths.tables, shrinkage_paths.figures};
     for k = 1:numel(dirs)
         if ~exist(dirs{k}, 'dir')
             mkdir(dirs{k});
@@ -107,10 +179,6 @@ function rows = build_shrinkage_table_rows( ...
         catch ME
             warning('get_TissueShrinkage failed for %s (%s): %s', tp_name, method, ME.message);
             continue;
-        end
-
-        if strcmp(tp_name, shrinkage_ctx.first_pfa_folder)
-            rv_values(:) = 1;
         end
 
         if numel(rv_values) ~= numel(roi_names)

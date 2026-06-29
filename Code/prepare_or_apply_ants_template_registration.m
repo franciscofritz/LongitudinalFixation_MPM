@@ -295,11 +295,7 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         cleanup_temp_files(temp_files);
     end
 
-    tissue_seg_folder = first_fixation_folder;
-    if isempty(tissue_seg_folder)
-        tissue_seg_folder = ref_folder;
-    end
-    create_reference_tissue_classes(folder_list, out_base, tissue_seg_folder);
+    create_reference_tissue_classes(folder_list, out_base, ref_folder);
 
     if isfield(params, 'preprocessing_work_dir') && ~isempty(params.preprocessing_work_dir)
         analysis_date_prefix = '';
@@ -353,8 +349,8 @@ function create_reference_tissue_classes(folder_list, out_base, tissue_seg_folde
 
     tissue_classes = fullfile(ref_out_dir, 'tissue_classes');
     basename_prefix = strip_nii_ext(get_file_name(ref_mpm));
-    disp(['. Creating tissue_classes from step 3 SynthSeg segmentation for first PFA ' tissue_seg_folder '...']);
-    build_tpms_from_synthseg_seg(seg_file, tissue_classes, basename_prefix);
+    disp(['. Creating tissue_classes from step 3 SynthSeg for reference timepoint ' tissue_seg_folder '...']);
+    build_tpms_from_synthseg_seg(seg_file, tissue_classes, basename_prefix, ref_mpm);
 end
 
 function [ref_folder, ref_image, ref_transform_args] = get_reference_for_apply(output_path_prep, brain_path, opt_mtsat_paths, insitu_folder, first_fixation_folder, genericTransf_files, warpFwd_files)
@@ -442,15 +438,6 @@ function repaired_paths = repair_temp_inputs(input_paths, output_path_prep, repa
         repaired_paths = repaired{1};
     end
     cleanup_temp_lists(list_path);
-end
-
-function cmd = build_ants_apply_cmd(ref_image, interp, transform_args, inp, out_path)
-    transform_part = '';
-    for k = 1:numel(transform_args)
-        transform_part = sprintf('%s -t "%s"', transform_part, transform_args{k});
-    end
-    cmd = sprintf('antsApplyTransforms -d 3 -r "%s" -n %s%s -i "%s" -o "%s"', ...
-        ref_image, interp, transform_part, inp, out_path);
 end
 
 function cmd = build_header_repair_cmd(repair_script, list_path)

@@ -227,6 +227,15 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
             validation_errors{end+1} = 'Step 6 (Analysis): No *_TissueReg folder found. Please run step 4 first.';
         elseif ~exist(fullfile(brain_output_dir, tissue_reg_folder), 'dir')
             validation_errors{end+1} = sprintf('Step 6 (Analysis): TissueReg folder (%s) does not exist.', tissue_reg_folder);
+        else
+            tissue_reg_path = fullfile(brain_output_dir, tissue_reg_folder);
+            ref_tp = resolve_tissue_reg_reference_timepoint(brain_config);
+            ref_tp_dir = fullfile(tissue_reg_path, ref_tp);
+            if ~exist(ref_tp_dir, 'dir')
+                validation_errors{end+1} = sprintf( ...
+                    'Step 6 (Analysis): Reference TissueReg folder %s not found under %s.', ...
+                    ref_tp, tissue_reg_folder);
+            end
         end
     end
 
@@ -236,7 +245,8 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
             analysis_date = pipeline_options.analysis_date;
         end
         [tissue_reg_folder, ~] = get_latest_tissue_reg_folder(brain_output_dir);
-        if isempty(tissue_reg_folder) || ~exist(fullfile(brain_output_dir, tissue_reg_folder), 'dir')
+        step4_in_run = any(steps_to_run == 4);
+        if step4_in_run && (isempty(tissue_reg_folder) || ~exist(fullfile(brain_output_dir, tissue_reg_folder), 'dir'))
             validation_errors{end+1} = sprintf( ...
                 'Step 5.5 (Tissue shrinkage): No *_TissueReg folder under %s. Run step 4-N first.', ...
                 brain_output_dir);
@@ -252,6 +262,7 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
             analysis_date_prefix = [analysis_date '_'];
         end
         shrinkage_paths = get_shrinkage_work_paths(preprocessing_work_dir, analysis_date_prefix);
+        step5_in_run = any(steps_to_run == 5);
         has_spm = false;
         has_ants = false;
         for tp_idx = 1:numel(shrinkage_ctx.timepoint_folders)
@@ -268,15 +279,20 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
                 has_ants = has_ants || ~isempty(jac);
             end
         end
-        if ~has_ants
+        if step4_in_run && ~has_ants
             validation_errors{end+1} = sprintf( ...
                 'Step 5.5 (Tissue shrinkage): No ANTs composite Jacobians under %s. Run step 4-N first.', ...
                 shrinkage_paths.ants_composite);
+        elseif ~step4_in_run && ~has_ants
+            fprintf('Step 5.5: Step 4 not in this run; ANTs rV will be all zeros unless Jacobians exist from a 5.5-only rerun.\n');
+        end
+        if step5_in_run && ~has_spm
+            fprintf('Step 5.5: No SPM TissueShrinkage Jacobians found; SPM rV will be all zeros.\n');
+        elseif ~step5_in_run && ~has_spm
+            fprintf('Step 5.5: Step 5 not in this run; SPM rV will be all zeros unless Jacobians exist from a 5.5-only rerun.\n');
         end
         if ~isempty(spm_shrinkage_root) && exist(spm_shrinkage_root, 'dir')
             fprintf('Step 5.5: Using SPM TissueShrinkage folder %s\n', spm_shrinkage_name);
-        elseif ~has_spm
-            fprintf('Step 5.5: No SPM TissueShrinkage Jacobians found; ANTs rV table only.\n');
         end
     end
     
@@ -457,6 +473,7 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         if isfield(pipeline_options, 'analysis_date')
             step_options.analysis_date = pipeline_options.analysis_date;
         end
+        step_options.steps_to_execute = pipeline_options.steps_to_execute;
         compute_tissue_shrinkage_step(brain_path, preprocessing_work_dir, step_folder_names, timepoint_names, step_options);
     else
         disp('Step 5.5 (Tissue shrinkage tables) skipped.');
@@ -478,6 +495,10 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         end
         step_options.time_tissue_indx = indx_time;
         step_options.folder_names = analysis_timepoint_names;
+
+        threshold_mpm_root = fullfile(preprocessing_work_dir, step_folder_names{4});
+        step_options.reference_tissue_classes_folder = ensure_step6_reference_tissue_classes( ...
+            tissue_reg_path, brain_path, threshold_mpm_root);
 
         % Use defaults if MainCode does not provide these (e.g. MainCode_PreProcessing_Analysis_and_Figures)
         if isfield(pipeline_options,'tissue_class_analysis_only')

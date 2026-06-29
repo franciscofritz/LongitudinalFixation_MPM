@@ -3,7 +3,8 @@ function compute_ants_composite_jacobian_to_first_pfa(folder_list, ants_prep_fol
 %
 %   For tissue shrinkage only. MPM registration may use in-situ as template;
 %   shrinkage composites are always X -> template -> first PFA (not in-situ).
-%   Logs the resolved transform chain per timepoint to shrinkage_paths.transform_log.
+%   ComposeMultiTransform order (after -R): -i PFA_affine, PFA_InvWarp, TP_Warp, TP_Affine.
+%   antsApplyTransforms uses a different -t order; see build_shrinkage_ants_apply_chain.
 
     brain_path = params.brain_path;
     brain_config = load_brain_config(brain_path);
@@ -42,6 +43,7 @@ function compute_ants_composite_jacobian_to_first_pfa(folder_list, ants_prep_fol
     if ~isempty(ref_temp_dir)
         cleanup_ref_temp = onCleanup(@() rmdir(ref_temp_dir, 's'));
     end
+    fprintf(log_fid, 'Jacobian reference grid (-R / JacDet output): %s\n', ref_image);
     template_to_pfa = resolve_template_to_first_pfa_transforms( ...
         ants_prep_folder, first_pfa_folder, opt_mtsat_paths, generic_files, warp_fwd_files, log_fid);
 
@@ -72,8 +74,9 @@ function compute_ants_composite_jacobian_to_first_pfa(folder_list, ants_prep_fol
             continue;
         end
 
-        tp_to_template = {tp_wrp, tp_aff};
-        composite_chain = [tp_to_template(:); template_to_pfa(:)];
+        composite_chain = build_shrinkage_transform_chain_to_first_pfa( ...
+            template_to_pfa, tp_wrp, tp_aff);
+        apply_chain = build_shrinkage_ants_apply_chain(template_to_pfa, tp_wrp, tp_aff);
 
         log_transform_chain(log_fid, tp_name, first_pfa_folder, composite_chain);
 
@@ -81,7 +84,9 @@ function compute_ants_composite_jacobian_to_first_pfa(folder_list, ants_prep_fol
         log_jac = fullfile(tp_out, ['logJacDet_CompositeToFirstPFA_' tp_name '.nii.gz']);
         linear_jac = fullfile(tp_out, ['JacDet_CompositeToFirstPFA_' tp_name '.nii.gz']);
 
-        compose_and_compute_jacobian(ref_image, composite_chain, composite_warp, log_jac, linear_jac, log_fid);
+        compose_and_compute_jacobian( ...
+            ref_image, opt_mtsat, composite_chain, apply_chain, ...
+            composite_warp, log_jac, linear_jac, log_fid);
     end
 
     disp(['. ANTs composite Jacobians written to ' shrinkage_paths.ants_composite]);
@@ -119,8 +124,8 @@ function template_to_pfa = resolve_template_to_first_pfa_transforms( ...
     else
         pfa_inv_wrp = find_inverse_warp_pair(pfa_wrp);
         template_to_pfa = {
-            pfa_inv_wrp
-            struct('path', pfa_aff, 'inverse', true)};
+            struct('path', pfa_aff, 'inverse', true)
+            pfa_inv_wrp};
         fprintf(log_fid, 'Template->firstPFA: inverse of PFA transforms for folder %s.\n', first_pfa_folder);
         fprintf(log_fid, '  (not using insitu_to_template even if present)\n');
     end
@@ -133,6 +138,7 @@ end
 
 function log_transform_chain(log_fid, tp_name, first_pfa_folder, chain)
     fprintf(log_fid, 'Timepoint %s -> first PFA %s:\n', tp_name, first_pfa_folder);
+    fprintf(log_fid, '  ComposeMultiTransform order (after -R):\n');
     for k = 1:numel(chain)
         fprintf(log_fid, '  %d: %s\n', k, format_compose_chain_entry(chain{k}));
     end
@@ -140,8 +146,14 @@ function log_transform_chain(log_fid, tp_name, first_pfa_folder, chain)
     fprintf('  [Shrinkage ANTs] %s transform chain (%d steps) logged.\n', tp_name, numel(chain));
 end
 
-function compose_and_compute_jacobian(ref_image, transform_chain, composite_warp, log_jac, linear_jac, log_fid)
-    compose_cmd = build_ants_compose_cmd(ref_image, composite_warp, transform_chain);
+function compose_and_compute_jacobian( ...
+        ref_image, moving_image, compose_chain, apply_chain, ...
+        composite_warp, log_jac, linear_jac, log_fid)
+    verify_out = strrep(composite_warp, 'CompositeWarpToFirstPFA_', 'verify_apply_MTsat_');
+    apply_cmd = build_ants_apply_cmd(ref_image, 'Linear', apply_chain, moving_image, verify_out);
+    fprintf(log_fid, 'antsApplyTransforms (Step 4 -t order, for MTsat warp check only): %s\n', apply_cmd);
+
+    compose_cmd = build_ants_compose_cmd(ref_image, composite_warp, compose_chain);
     fprintf(log_fid, 'ComposeMultiTransform: %s\n', compose_cmd);
     [st_compose, msg_compose] = system(compose_cmd);
     if st_compose ~= 0

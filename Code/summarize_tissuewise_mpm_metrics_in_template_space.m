@@ -47,18 +47,16 @@ cell_for_table_TS = [];
     
 disp('. Getting datasets...')
 disp('.. Getting all TPMs for MPMs in nLR space and estimating time-common TPMs.');
-% Tissue classes (c1-c5) are written for the first PFA timepoint (or in-situ fallback).
-tissue_folder = '';
-for i = 1:numel(input_folder_list)
-    tc = fullfile(input_folder_list{i}, 'tissue_classes');
-    if exist(tc, 'dir') && ~isempty(dir(fullfile(tc, 'c1*.nii*')))
-        tissue_folder = tc;
-        break;
-    end
+if isfield(params, 'reference_tissue_classes_folder') && ~isempty(params.reference_tissue_classes_folder)
+    tissue_folder = params.reference_tissue_classes_folder;
+else
+    error(['No reference tissue_classes folder provided. ', ...
+        'Run ensure_step6_reference_tissue_classes before Step 6 analysis.']);
 end
-if isempty(tissue_folder)
-    error('No tissue_classes folder with c1-c5 found. Run step 4-N first (tissue_classes are written for first PFA).');
+if ~has_shrinkage_tpm_classes(tissue_folder)
+    error('Reference tissue_classes missing c1-c3 in %s.', tissue_folder);
 end
+disp(['.. Using reference tissue_classes: ' tissue_folder]);
 [commonTissueClasses, BrainMask] = load_TPMs_for_analysis(tissue_folder);
 commonTissueClasses = reshape(commonTissueClasses,[],size(commonTissueClasses,4));
 ListName_ForTable_TS= ["dGM";"cGM";"WM";"CSF"]';
