@@ -229,6 +229,56 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
             validation_errors{end+1} = sprintf('Step 6 (Analysis): TissueReg folder (%s) does not exist.', tissue_reg_folder);
         end
     end
+
+    if any(is_tissue_shrinkage_step(steps_to_run))
+        analysis_date = '';
+        if isfield(pipeline_options, 'analysis_date') && ~isempty(pipeline_options.analysis_date)
+            analysis_date = pipeline_options.analysis_date;
+        end
+        [tissue_reg_folder, ~] = get_latest_tissue_reg_folder(brain_output_dir);
+        if isempty(tissue_reg_folder) || ~exist(fullfile(brain_output_dir, tissue_reg_folder), 'dir')
+            validation_errors{end+1} = sprintf( ...
+                'Step 5.5 (Tissue shrinkage): No *_TissueReg folder under %s. Run step 4-N first.', ...
+                brain_output_dir);
+        end
+
+        [spm_shrinkage_root, spm_shrinkage_name, shrinkage_yyymmdd] = ...
+            resolve_spm_tissue_shrinkage_folder(brain_output_dir, analysis_date);
+        shrinkage_ctx = resolve_shrinkage_timepoints(brain_config);
+        analysis_date_prefix = '';
+        if ~isempty(shrinkage_yyymmdd)
+            analysis_date_prefix = [shrinkage_yyymmdd '_'];
+        elseif ~isempty(analysis_date)
+            analysis_date_prefix = [analysis_date '_'];
+        end
+        shrinkage_paths = get_shrinkage_work_paths(preprocessing_work_dir, analysis_date_prefix);
+        has_spm = false;
+        has_ants = false;
+        for tp_idx = 1:numel(shrinkage_ctx.timepoint_folders)
+            tp_name = shrinkage_ctx.timepoint_folders{tp_idx};
+            if ~isempty(spm_shrinkage_root) && exist(spm_shrinkage_root, 'dir')
+                tp_spm_dir = fullfile(spm_shrinkage_root, tp_name);
+                if exist(tp_spm_dir, 'dir')
+                    jac = find_spm_shrinkage_jacobian_files(tp_spm_dir);
+                    has_spm = has_spm || ~isempty(jac);
+                end
+            end
+            if exist(fullfile(shrinkage_paths.ants_composite, tp_name), 'dir')
+                jac = dir(fullfile(shrinkage_paths.ants_composite, tp_name, 'JacDet_CompositeToFirstPFA*.nii*'));
+                has_ants = has_ants || ~isempty(jac);
+            end
+        end
+        if ~has_ants
+            validation_errors{end+1} = sprintf( ...
+                'Step 5.5 (Tissue shrinkage): No ANTs composite Jacobians under %s. Run step 4-N first.', ...
+                shrinkage_paths.ants_composite);
+        end
+        if ~isempty(spm_shrinkage_root) && exist(spm_shrinkage_root, 'dir')
+            fprintf('Step 5.5: Using SPM TissueShrinkage folder %s\n', spm_shrinkage_name);
+        elseif ~has_spm
+            fprintf('Step 5.5: No SPM TissueShrinkage Jacobians found; ANTs rV table only.\n');
+        end
+    end
     
     % Report validation results
     if ~isempty(validation_errors)
@@ -355,7 +405,7 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     % Step 4: ANTs template (optimized_antsMultivariateTemplateConstruction)
     % Input: ThresholdMPM (step_folder_names{4}). Copy cleaned*MTsat (excl. InSitu) to
-    % optimizedAntsTemplate; run modelbuild.sh, dbm.sh externally; then apply
+    % optimizedAntsTemplate; run modelbuild.sh externally; then apply
     % transforms to all MPM from ThresholdMPM -> TissueReg (step_folder_names{9}).
     if any(pipeline_options.steps_to_execute == 4)
         disp('Running ANTs template creation (Step 4)...');
@@ -363,6 +413,10 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         step_options.brain_name = params.Brain_Name;
         step_options.brain_path = brain_path;
         step_options.output_folder = fullfile(brain_output_dir, step_folder_names{9});
+        step_options.preprocessing_work_dir = preprocessing_work_dir;
+        if isfield(pipeline_options, 'analysis_date')
+            step_options.analysis_date = pipeline_options.analysis_date;
+        end
         step4_input = fullfile(preprocessing_work_dir, step_folder_names{4}, timepoint_names);
         prepare_or_apply_ants_template_registration(step4_input, ...
                                fullfile(preprocessing_work_dir, auxiliary_folder_names{2}), ...
@@ -391,6 +445,21 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
                               step_options);
     else
         disp('Step 5 (SPM longitudinal registration) skipped.');
+    end
+
+    %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    % Step 5.5: Tissue shrinkage tables (SPM + ANTs) and method correlation
+    if any(is_tissue_shrinkage_step(pipeline_options.steps_to_execute))
+        disp('Running tissue shrinkage analysis (Step 5.5)...');
+        [step_options, ~] = build_preprocessing_step_options(5.5, preprocessing_work_dir, step_folder_names, timepoint_names, []);
+        step_options.brain_name = params.Brain_Name;
+        step_options.brain_path = brain_path;
+        if isfield(pipeline_options, 'analysis_date')
+            step_options.analysis_date = pipeline_options.analysis_date;
+        end
+        compute_tissue_shrinkage_step(brain_path, preprocessing_work_dir, step_folder_names, timepoint_names, step_options);
+    else
+        disp('Step 5.5 (Tissue shrinkage tables) skipped.');
     end
 
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

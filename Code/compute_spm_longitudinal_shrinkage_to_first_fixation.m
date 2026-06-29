@@ -250,7 +250,7 @@ end
 % Jacobian determinants are thus relative to the first PFA, not InSitu.
 for def_indx = 1:numel(deform_files)
     disp(['. Computing composite deformation and jacobian determinant for timepoint: ' params.timepoint_name{def_indx}]);
-    [~, timepoint_folder] = fileparts(fullpath_output_folder(def_indx));
+    [~, timepoint_folder] = fileparts(fullpath_output_folder{def_indx});
     inputs = cell(6,1);
     % Deformation from timepoint X to mid-point
     inputs{1,1} = fullfile({deform_files(def_indx).folder}',{deform_files(def_indx).name}'); 

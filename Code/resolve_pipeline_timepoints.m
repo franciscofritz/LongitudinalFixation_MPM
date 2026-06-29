@@ -41,7 +41,7 @@ function [timepoint_names, raw_timepoint_paths, skipped_timepoints] = resolve_pi
 end
 
 function catalog_names = get_timepoint_catalog(nii_mpm_root, brain_config, first_step)
-    if nargin >= 3 && first_step == 6
+    if nargin >= 3 && (first_step == 6 || is_tissue_shrinkage_step(first_step))
         if isfield(brain_config, 'folder_names') && ~isempty(brain_config.folder_names)
             catalog_names = cellstr(brain_config.folder_names(:));
             return;
@@ -64,6 +64,24 @@ function catalog_names = get_timepoint_catalog(nii_mpm_root, brain_config, first
 end
 
 function input_parent = get_first_step_input_parent(first_step, nii_mpm_root, preprocessing_work_dir, brain_output_dir, step_folder_names)
+    if is_tissue_shrinkage_step(first_step)
+        analysis_date = '';
+        if numel(step_folder_names) >= 8
+            folder_tag = step_folder_names{8};
+            if contains(folder_tag, '_')
+                analysis_date = extractBefore(folder_tag, '_');
+            end
+        end
+        [spm_shrinkage_root, ~, ~] = resolve_spm_tissue_shrinkage_folder(brain_output_dir, analysis_date);
+        threshold_root = fullfile(preprocessing_work_dir, step_folder_names{4});
+        if ~isempty(spm_shrinkage_root) && exist(spm_shrinkage_root, 'dir')
+            input_parent = spm_shrinkage_root;
+        else
+            input_parent = threshold_root;
+        end
+        return;
+    end
+
     switch first_step
         case 0
             input_parent = nii_mpm_root;
@@ -94,7 +112,7 @@ function input_parent = get_first_step_input_parent(first_step, nii_mpm_root, pr
             end
         otherwise
             error('resolve_pipeline_timepoints:UnknownStep', ...
-                'Unknown pipeline step: %d', first_step);
+                'Unknown pipeline step: %g', first_step);
     end
 end
 

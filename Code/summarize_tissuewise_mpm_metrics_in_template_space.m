@@ -47,7 +47,7 @@ cell_for_table_TS = [];
     
 disp('. Getting datasets...')
 disp('.. Getting all TPMs for MPMs in nLR space and estimating time-common TPMs.');
-% Tissue classes (c1-c5) exist only in the in situ folder; find it
+% Tissue classes (c1-c5) are written for the first PFA timepoint (or in-situ fallback).
 tissue_folder = '';
 for i = 1:numel(input_folder_list)
     tc = fullfile(input_folder_list{i}, 'tissue_classes');
@@ -57,7 +57,7 @@ for i = 1:numel(input_folder_list)
     end
 end
 if isempty(tissue_folder)
-    error('No tissue_classes folder with c1-c5 found. Tissue classes are written only for the in situ timepoint. Run step 4 first.');
+    error('No tissue_classes folder with c1-c5 found. Run step 4-N first (tissue_classes are written for first PFA).');
 end
 [commonTissueClasses, BrainMask] = load_TPMs_for_analysis(tissue_folder);
 commonTissueClasses = reshape(commonTissueClasses,[],size(commonTissueClasses,4));

@@ -1,19 +1,17 @@
 function prepare_or_apply_ants_template_registration(folder_list, output_path_prep, params)
 % Copy cleaned*MTsat from ThresholdMPM (excl. InSitu) to optimizedAntsTemplate,
-% create input list for modelbuild/dbm, then (second run) apply ANTs transforms
-% to all MPM data from ThresholdMPM.
+% create input list for modelbuild, then (second run) apply ANTs transforms
+% to all MPM data from ThresholdMPM and compute shrinkage composite Jacobians.
 %
 % Run TWICE:
 %   (1) Y: Prepare – copy cleaned*MTsat (excl. InSitu) into output_path_prep,
-%       create input_list.txt, print bash commands to run modelbuild.sh and dbm.sh.
+%       create input_list.txt, print bash command to run modelbuild.sh.
 %   (2) N: Apply – use ANTs output (anLR_input*-0GenericAffine.mat,
 %       anLR_input*-1Warp.nii.gz) from output_path_prep to transform all MPM maps
-%       from ThresholdMPM into params.output_folder (TissueReg).
+%       into params.output_folder (TissueReg), then write composite Jacobians
+%       to first PFA for tissue-shrinkage analysis (tmp_preprocessing_folder).
 %
-% Bash codes (run externally, not from MATLAB):
-%   https://github.com/CoBrALab/optimized_antsMultivariateTemplateConstruction
-%   - modelbuild.sh: --stages rigid,nlin, --starting-target first, input_list.txt
-%   - dbm.sh: input_list.txt (after modelbuild)
+% Bash (run externally): modelbuild.sh --stages rigid,nlin --starting-target first
 %
 % InSitu / first fixation: from brain_config.mat (params.brain_path).
 % Folder list = ThresholdMPM timepoint folders (path_names{4}).
@@ -136,27 +134,11 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         end
 
         % -------------------------------------------------------------------------
-        % BASH CODES TO RUN (externally; cannot be tested from MATLAB):
-        % From https://github.com/CoBrALab/optimized_antsMultivariateTemplateConstruction
-        %
-        % 1) Template construction (modelbuild.sh):
-        %    --stages rigid,nlin
-        %    --starting-target first  (first line of input_list = first fixation)
-        %    Input: input_list.txt (one path per cleaned*MTsat, first fixation first)
-        %
-        %    Example (run from output_path_prep or adjust paths):
-        %    modelbuild.sh --output-dir output --stages rigid,nlin --starting-target first input_list.txt
-        %
-        % 2) DBM post-processing (dbm.sh), after modelbuild:
-        %    ./dbm.sh --output-dir output input_list.txt
-        %
-        % Option N expects ANTs outputs in output_path_prep:
-        %   anLR_input*-0GenericAffine.mat, anLR_input*-1Warp.nii.gz, and
-        %   either insitu_to_template/*1InverseWarp.nii.gz or input0000 inverse transforms.
+        % BASH TO RUN (externally; from CoBrALab optimized_antsMultivariateTemplateConstruction):
+        %   modelbuild.sh --output-dir output --stages rigid,nlin --starting-target first input_list.txt
         % -------------------------------------------------------------------------
-        fprintf('\n--- Bash codes (run manually) ---\n');
+        fprintf('\n--- Bash command (run manually) ---\n');
         fprintf('Modelbuild: modelbuild.sh --output-dir output --stages rigid,nlin --starting-target first %s\n', list_path);
-        fprintf('DBM (after modelbuild): dbm.sh --output-dir output %s\n', list_path);
         fprintf('---------------------------------\n\n');
         return;
     end
@@ -313,91 +295,49 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         cleanup_temp_files(temp_files);
     end
 
-    create_reference_tissue_classes(folder_list, out_base, ref_folder);
-end
-
-function paths = get_optimized_mtsat_inputs(output_path_prep)
-    files = dir(fullfile(output_path_prep, '*cleaned*MTsat.nii*'));
-    files = files(~[files.isdir]);
-    keep = true(numel(files), 1);
-    for k = 1:numel(files)
-        if contains(files(k).name, 'Warped') || startsWith(files(k).name, 'anLR_input')
-            keep(k) = false;
-        end
+    tissue_seg_folder = first_fixation_folder;
+    if isempty(tissue_seg_folder)
+        tissue_seg_folder = ref_folder;
     end
-    files = files(keep);
-    paths = {};
+    create_reference_tissue_classes(folder_list, out_base, tissue_seg_folder);
 
-    list_path = fullfile(output_path_prep, 'input_list.txt');
-    if exist(list_path, 'file')
-        fid = fopen(list_path, 'r');
-        listed = textscan(fid, '%s', 'Delimiter', '\n');
-        fclose(fid);
-        for i = 1:numel(listed{1})
-            listed_name = get_file_name(listed{1}{i});
-            idx = find(strcmp({files.name}, listed_name), 1);
-            if ~isempty(idx)
-                local_path = fullfile(files(idx).folder, files(idx).name);
-                if ~any(strcmp(paths, local_path))
-                    paths{end+1} = local_path; %#ok<AGROW>
-                end
-            elseif exist(listed{1}{i}, 'file')
-                paths{end+1} = listed{1}{i}; %#ok<AGROW>
-            end
+    if isfield(params, 'preprocessing_work_dir') && ~isempty(params.preprocessing_work_dir)
+        analysis_date_prefix = '';
+        if isfield(params, 'analysis_date') && ~isempty(params.analysis_date)
+            analysis_date_prefix = [params.analysis_date '_'];
         end
-    end
-
-    for k = 1:numel(files)
-        local_path = fullfile(files(k).folder, files(k).name);
-        if ~any(strcmp(paths, local_path))
-            paths{end+1} = local_path; %#ok<AGROW>
-        end
+        shrinkage_paths = get_shrinkage_work_paths(params.preprocessing_work_dir, analysis_date_prefix);
+        disp('. Computing ANTs composite Jacobians to first PFA for tissue shrinkage...');
+        compute_ants_composite_jacobian_to_first_pfa( ...
+            folder_list, output_path_prep, shrinkage_paths, params);
     end
 end
 
-function [input_files, cleaned] = collect_mpm_inputs(fp)
-    bc_A = dir(fullfile(fp, 'bc_*A*.nii*'));
-    th_tr = dir(fullfile(fp, 'tr_th_*.*.nii*'));
-    masked = dir(fullfile(fp, 'masked_tr*.nii*'));
-    cleaned = dir(fullfile(fp, 'cleaned_masked_tr*MTsat.nii*'));
-    if isempty(th_tr)
-        th_tr = dir(fullfile(fp, 'th_*.nii*'));
-        masked = dir(fullfile(fp, 'masked_th*.nii*'));
-        cleaned = dir(fullfile(fp, 'cleaned_masked_th*MTsat.nii*'));
-    end
-    if isempty(cleaned)
-        cleaned = dir(fullfile(fp, 'cleaned_*MTsat.nii*'));
-    end
-    input_files = [bc_A; th_tr; masked; cleaned];
-end
-
-function create_reference_tissue_classes(folder_list, out_base, ref_folder)
-    if isempty(ref_folder)
+function create_reference_tissue_classes(folder_list, out_base, tissue_seg_folder)
+    if isempty(tissue_seg_folder)
         warning('prepare_or_apply_ants_template_registration:MissingReferenceFolder', ...
-            'Reference folder is empty; tissue_classes were not written.');
+            'Tissue segmentation folder is empty; tissue_classes were not written.');
         return;
     end
 
-    threshold_ref_dir = find_timepoint_folder(folder_list, ref_folder);
+    threshold_ref_dir = find_timepoint_folder(folder_list, tissue_seg_folder);
     if isempty(threshold_ref_dir)
         warning('prepare_or_apply_ants_template_registration:MissingReferenceThresholdFolder', ...
-            'ThresholdMPM reference folder not found for %s; tissue_classes were not written.', ref_folder);
+            'ThresholdMPM folder not found for %s; tissue_classes were not written.', tissue_seg_folder);
         return;
     end
 
-    seg_file = first_existing_file({ ...
-        fullfile(threshold_ref_dir, 'synthseg_seg.nii'), ...
-        fullfile(threshold_ref_dir, 'synthseg_seg.nii.gz')});
+    seg_file = resolve_synthseg_seg_file(threshold_ref_dir);
     if isempty(seg_file)
         warning('prepare_or_apply_ants_template_registration:MissingSynthsegSegmentation', ...
             'No synthseg_seg found in %s. Run step 3 before step 4 N to write tissue_classes.', threshold_ref_dir);
         return;
     end
 
-    ref_out_dir = fullfile(out_base, ref_folder);
+    ref_out_dir = fullfile(out_base, tissue_seg_folder);
     if ~exist(ref_out_dir, 'dir')
         warning('prepare_or_apply_ants_template_registration:MissingReferenceOutputFolder', ...
-            'Reference output folder not found: %s', ref_out_dir);
+            'TissueReg output folder not found for %s: %s', tissue_seg_folder, ref_out_dir);
         return;
     end
 
@@ -412,92 +352,9 @@ function create_reference_tissue_classes(folder_list, out_base, ref_folder)
     end
 
     tissue_classes = fullfile(ref_out_dir, 'tissue_classes');
-    if exist(tissue_classes, 'dir')
-        rmdir(tissue_classes, 's');
-    end
-    mkdir(tissue_classes);
-
     basename_prefix = strip_nii_ext(get_file_name(ref_mpm));
-    disp(['. Creating tissue_classes from step 3 SynthSeg segmentation for reference ' ref_folder '...']);
-    % Call with 3 args for compatibility with older synthseg_to_spm_tissue_classes;
-    % load_TPMs_for_analysis reslices c1-c5 to anLR_* MPM grid in step 6 if needed.
-    synthseg_to_spm_tissue_classes(seg_file, tissue_classes, basename_prefix);
-end
-
-function fp = find_timepoint_folder(folder_list, tp_name)
-    fp = '';
-    for k = 1:numel(folder_list)
-        candidate = char(folder_list{k});
-        [~, name] = fileparts(candidate);
-        if strcmp(name, tp_name)
-            fp = candidate;
-            return;
-        end
-    end
-end
-
-function opt_mtsat = find_optimized_mtsat_for_timepoint(opt_mtsat_paths, tp_name, cleaned)
-    opt_mtsat = '';
-    if isempty(opt_mtsat_paths)
-        return;
-    end
-    names = cellfun(@get_file_name, opt_mtsat_paths, 'UniformOutput', false);
-    idx = find_preferred_mtsat_match(names, contains(names, [tp_name '_']));
-    if isempty(idx) && ~isempty(cleaned)
-        cleaned_base = strip_nii_ext(cleaned(1).name);
-        idx = find_preferred_mtsat_match(names, contains(names, cleaned_base));
-    end
-    if isempty(idx) && ~isempty(cleaned)
-        cleaned_base = strrep(strip_nii_ext(cleaned(1).name), '_MTsat', '_headerRepaired_MTsat');
-        idx = find_preferred_mtsat_match(names, contains(names, cleaned_base));
-    end
-    if ~isempty(idx)
-        opt_mtsat = opt_mtsat_paths{idx};
-    end
-end
-
-function idx = find_preferred_mtsat_match(names, mask)
-    idx_all = find(mask);
-    idx = [];
-    if isempty(idx_all)
-        return;
-    end
-    idx_repaired = idx_all(contains(names(idx_all), '_headerRepaired'));
-    if ~isempty(idx_repaired)
-        idx = idx_repaired(1);
-    else
-        idx = idx_all(1);
-    end
-end
-
-function [aff, wrp] = find_timepoint_transforms(opt_mtsat, genericTransf_files, warpFwd_files)
-    aff = '';
-    wrp = '';
-    if isempty(opt_mtsat)
-        return;
-    end
-    opt_base = strip_nii_ext(get_file_name(opt_mtsat));
-    generic_names = {genericTransf_files.name};
-    warp_names = {warpFwd_files.name};
-    candidate_bases = {opt_base, strrep(opt_base, '_headerRepaired', '')};
-    if ~contains(opt_base, '_headerRepaired')
-        candidate_bases{end+1} = strrep(opt_base, '_MTsat', '_headerRepaired_MTsat');
-    end
-    idx_aff = [];
-    idx_wrp = [];
-    for k = 1:numel(candidate_bases)
-        idx_aff = find(contains(generic_names, candidate_bases{k}), 1);
-        idx_wrp = find(contains(warp_names, candidate_bases{k}), 1);
-        if ~isempty(idx_aff) && ~isempty(idx_wrp)
-            break;
-        end
-    end
-    if ~isempty(idx_aff)
-        aff = fullfile(genericTransf_files(idx_aff).folder, genericTransf_files(idx_aff).name);
-    end
-    if ~isempty(idx_wrp)
-        wrp = fullfile(warpFwd_files(idx_wrp).folder, warpFwd_files(idx_wrp).name);
-    end
+    disp(['. Creating tissue_classes from step 3 SynthSeg segmentation for first PFA ' tissue_seg_folder '...']);
+    build_tpms_from_synthseg_seg(seg_file, tissue_classes, basename_prefix);
 end
 
 function [ref_folder, ref_image, ref_transform_args] = get_reference_for_apply(output_path_prep, brain_path, opt_mtsat_paths, insitu_folder, first_fixation_folder, genericTransf_files, warpFwd_files)
@@ -552,29 +409,6 @@ function ref_image = find_insitu_reference_image(brain_path, insitu_dir)
         dir(fullfile(brain_path, 'tmp_preprocessing_folder', 'cleaned_*MTsat.nii*'))];
     if ~isempty(candidates)
         ref_image = fullfile(candidates(1).folder, candidates(1).name);
-    end
-end
-
-function args = get_inverse_transform_args(transform_dir, prefix)
-    args = {};
-    if isempty(prefix)
-        inv = dir(fullfile(transform_dir, '*1InverseWarp.nii*'));
-        wrp = dir(fullfile(transform_dir, '*1Warp.nii*'));
-        aff = dir(fullfile(transform_dir, '*0GenericAffine.mat'));
-    else
-        inv = dir(fullfile(transform_dir, [prefix '*1InverseWarp.nii*']));
-        wrp = dir(fullfile(transform_dir, [prefix '*1Warp.nii*']));
-        aff = dir(fullfile(transform_dir, [prefix '*0GenericAffine.mat']));
-    end
-    wrp = wrp(~contains({wrp.name}, 'Inverse'));
-    if ~isempty(inv) && ~isempty(aff)
-        args = {sprintf('[%s,1]', fullfile(aff(1).folder, aff(1).name)), ...
-                fullfile(inv(1).folder, inv(1).name)};
-    elseif ~isempty(inv)
-        args = {fullfile(inv(1).folder, inv(1).name)};
-    elseif ~isempty(wrp) && ~isempty(aff)
-        args = {sprintf('[%s,1]', fullfile(aff(1).folder, aff(1).name)), ...
-                sprintf('[%s,1]', fullfile(wrp(1).folder, wrp(1).name))};
     end
 end
 
@@ -642,21 +476,6 @@ end
 
 function tf = is_mtsat_file(name)
     tf = contains(name, 'MTsat') && contains(name, 'cleaned');
-end
-
-function name = get_file_name(path)
-    [~, n, e] = fileparts(path);
-    if strcmp(e, '.gz')
-        [~, n2, e2] = fileparts(n);
-        name = [n2 e2 e];
-    else
-        name = [n e];
-    end
-end
-
-function base = strip_nii_ext(name)
-    base = strrep(name, '.nii.gz', '');
-    base = strrep(base, '.nii', '');
 end
 
 function file_path = find_first_file(files, pattern)

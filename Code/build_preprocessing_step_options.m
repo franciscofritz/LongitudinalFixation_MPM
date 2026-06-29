@@ -97,7 +97,7 @@ switch step_number
 
     case 4 % ANTs template creation and registration (Step 4; Manual registration merged and removed)
         % Input: ThresholdMPM (step_folder_names{4}). Output: TissueReg (step_folder_names{9}).
-        % prepare_or_apply_ants_template_registration; modelbuild/dbm from CoBrALab run externally.
+        % prepare_or_apply_ants_template_registration; modelbuild from CoBrALab run externally.
         step_options.synthseg_tissue_basename = false;  % true: use cleaned MTsat filename as basename for c1-c5
         step_options.force_insitu_registration = false;  % true: re-run mri_synthseg + antsRegistrationSyN even if output exists
         step_options.output_folder = step_folder_names{9};
@@ -122,20 +122,20 @@ switch step_number
         step_options.write_deformation_job = {fullfile(path_code_jobfile,'batch_write_def_job.m')};
         step_options.composite_deformation_job = {fullfile(path_code_jobfile,'apply_composite_deformation_spm_job.m')};
         step_options.combine_deformations_job = {fullfile(path_code_jobfile,'batch_comb_exvivo2insitu_def_job.m')};
-%         step_options.copydata = 1;
-%         step_options.copydata_destination = fullfile(fileparts(pthout),step_folder_names{4});
-%         step_options.MPM_names = P_MPM;
-%         step_options.folder_wMask = fullfile(pthout,secondary_path_names{4},MPMoutname{1});
-%         
-%         video_options.mode = 3;
-%         video_options.loop = [1:4,7];
-%         video_options.name_loop = ' c';
-%         video_options.step_file_name = 'ResultStep6_LongMaskMTSegments';
-%         video_options.clim = clim_for_videos;
-%         video_options.prefix_vol = '^c.*';
-%         video_options.is_segment = 1; % This bool is created to rename the videofile accordingly
-%         video_options.isfibres = 0;
-    
+
+    case 5.5 % Tissue shrinkage tables (SPM + ANTs) and method correlation
+        step_options.synthseg_options = struct();
+        step_options.synthseg_options.synthseg_cmd = 'mri_synthseg';
+        step_options.synthseg_options.exclude_csf = true;
+        step_options.synthseg_options.num_threads = 8;
+        step_options.synthseg_options.use_robust = true;
+        step_options.synthseg_options.use_ct_mode = false;
+        step_options.synthseg_options.verbose = false;
+        step_options.synthseg_options.additional_flags = '';
+        step_options.synthseg_options.fill_cerebellum_gaps = true;
+        step_options.synthseg_options.dilation_radius = 4;
+        step_options.synthseg_options.intensity_range_expansion = 0.2;
+
     case 6 % Analysis and data summary (Step 6; was Step 7 before merging Step 4 into Step 5)
         % Use brain_config.mat for all metadata. Find latest YYMMDD_TissueReg
         % (e.g. 260108, then 250515) and load analysis files from there.

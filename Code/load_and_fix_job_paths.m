@@ -8,6 +8,9 @@ function matlabbatch = load_and_fix_job_paths(job_file_path)
 %
 %   Returns the fixed matlabbatch structure that can be passed to 
 %   spm_jobman('run', matlabbatch, ...).
+%
+%   Job files that call cfg_dep (GUI-exported batches) require spm('defaults', ...)
+%   in the caller workspace before load_and_fix_job_paths runs the job .m file.
 
     % Get current paths
     paths = paths_config();
