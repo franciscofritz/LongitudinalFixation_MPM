@@ -13,7 +13,7 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
         mkdir(tpm_output_folder);
     end
     if has_shrinkage_tpm_classes(tpm_output_folder)
-        disp(['. Using cached SPM shrinkage TPMs: ' tpm_output_folder]);
+        log_step55_segmentation_inputs('SPM', 'using cached tissue classes', tpm_output_folder);
         tpm_folder = tpm_output_folder;
         return;
     end
@@ -22,7 +22,10 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
     source_tpm_dir = find_autoalign_tpm_source_dir(longreg_root, first_pfa_folder);
 
     if ~isempty(source_tpm_dir) && has_shrinkage_tpm_classes(source_tpm_dir)
-        disp(['. Building SPM shrinkage TPMs from autoalign segments: ' source_tpm_dir]);
+        autoalign_files = list_tpm_class_files_in_dir(source_tpm_dir);
+        log_step55_segmentation_inputs('SPM', ...
+            'autoalign tissue classes (resampled to RESAMP grid if needed)', ...
+            autoalign_files, ref_mtsat);
         copy_or_resample_tpm_classes(source_tpm_dir, tpm_output_folder, ref_mtsat);
         if has_shrinkage_tpm_classes(tpm_output_folder)
             tpm_folder = tpm_output_folder;
@@ -30,7 +33,8 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
         end
     end
 
-    disp(['. Building SPM shrinkage TPMs via SPM on RESAMP MTsat: ' ref_mtsat]);
+    log_step55_segmentation_inputs('SPM', ...
+        'SPM single-channel segmentation on RESAMP MTsat', ref_mtsat, ref_mtsat);
     run_spm_mtsat_shrinkage_tpms(ref_mtsat, tpm_output_folder);
 
     if ~has_shrinkage_tpm_classes(tpm_output_folder)
@@ -58,6 +62,21 @@ function source_dir = find_autoalign_tpm_source_dir(longreg_root, first_pfa_fold
     if ~isempty(nested_c1)
         source_dir = nested_c1(1).folder;
     end
+end
+
+function paths = list_tpm_class_files_in_dir(tpm_dir)
+    class_prefixes = {'c1', 'c2', 'c3'};
+    paths = cell(1, numel(class_prefixes));
+    for class_idx = 1:numel(class_prefixes)
+        files = dir(fullfile(tpm_dir, [class_prefixes{class_idx} '*.nii*']));
+        files = files(~[files.isdir]);
+        if ~isempty(files)
+            paths{class_idx} = fullfile(files(1).folder, files(1).name);
+        else
+            paths{class_idx} = '';
+        end
+    end
+    paths = paths(~cellfun(@isempty, paths));
 end
 
 function copy_or_resample_tpm_classes(source_dir, output_dir, ref_mtsat)

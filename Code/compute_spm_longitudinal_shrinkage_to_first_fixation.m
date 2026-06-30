@@ -203,66 +203,53 @@ if isempty(deform_files)
     error('No y*RESAMP.nii deformation files found. Longitudinal registration may have failed.');
 end
 
-fullpath_output_folder = cell(numel(deform_files),1);
+fullpath_output_folder = cell(numel(files_to_deform), 1);
+first_pfa_deform = resolve_y_deform_for_resamp(deform_files, files_to_deform(1));
+first_pfa_inv_def = fullfile(folder_output, params.timepoint_name{1}, ['y_i' first_pfa_deform.name]);
 
-% Start generating the inverse transformation for the first PFA timepoint
-% This creates the inverse deformation from mid-point back to first PFA timepoint
-for def_indx = 1:numel(deform_files)
-    % Match deformation file to timepoint by name (indx_output_folder is logical; get scalar index)
-    indx_output_folder_logical = ...
-        cellfun(@(d) contains(files_to_deform(def_indx).name, d), params.timepoint_name);
-    indx_output_folder = find(indx_output_folder_logical, 1);
-    if isempty(indx_output_folder)
-        error('No matching timepoint for deformation file: %s', files_to_deform(def_indx).name);
-    end
-    
-    fullpath_output_folder{def_indx} = ...
-        fullfile(folder_output, params.timepoint_name{indx_output_folder});
-    
-    if ~exist(fullpath_output_folder{def_indx},'dir')
-        mkdir(fullpath_output_folder{def_indx});
+for tp_idx = 1:numel(files_to_deform)
+    resamp_file = files_to_deform(tp_idx);
+    deform_file = resolve_y_deform_for_resamp(deform_files, resamp_file);
+    timepoint_folder = params.timepoint_name{tp_idx};
+
+    fullpath_output_folder{tp_idx} = fullfile(folder_output, timepoint_folder);
+    if ~exist(fullpath_output_folder{tp_idx}, 'dir')
+        mkdir(fullpath_output_folder{tp_idx});
     else
-        rmdir(fullpath_output_folder{def_indx},'s');
-        mkdir(fullpath_output_folder{def_indx});
+        rmdir(fullpath_output_folder{tp_idx}, 's');
+        mkdir(fullpath_output_folder{tp_idx});
     end
-    
-    disp(['. Applying deformation to 1.5 resampled data of folder ' params.timepoint_name{indx_output_folder}]);
-    inputs  = cell(3,1);
-    inputs{1,1} = fullfile({deform_files(def_indx).folder}',{deform_files(def_indx).name}');
-    inputs{2,1} = {fullfile(files_to_deform(def_indx).folder,files_to_deform(def_indx).name)}; % Deformations: Image to base inverse on - cfg_files
-    inputs{3,1} = fullpath_output_folder(def_indx); % Deformations: Apply to - cfg_files
-    spm_jobman('run',  params.write_deformation_job, inputs{:});
 
-    if def_indx == 1 
-        % Get inverse of the deformation for the first PFA timepoint
-        % This creates: mid-point -> first PFA timepoint (inverse of first PFA -> mid-point)
-        disp(['. Obtaining inverse deformation for first PFA timepoint: ' params.timepoint_name{indx_output_folder}]);
-        inputs{3,1} = ['i' deform_files(def_indx).name]; % Deformations: Save as - cfg_entry
-        inputs{4,1} = fullpath_output_folder(def_indx); % Deformations: Apply to - cfg_files
-        spm_jobman('run', params.inverse_deformation_job, inputs{:});
+    disp(['. Applying deformation to 1.5 resampled data of folder ' timepoint_folder]);
+    write_inputs = cell(3, 1);
+    write_inputs{1, 1} = {fullfile(deform_file.folder, deform_file.name)};
+    write_inputs{2, 1} = {fullfile(resamp_file.folder, resamp_file.name)};
+    write_inputs{3, 1} = fullpath_output_folder(tp_idx);
+    spm_jobman('run', params.write_deformation_job, write_inputs{:});
+
+    if tp_idx == 1
+        disp(['. Obtaining inverse deformation for first PFA timepoint: ' timepoint_folder]);
+        inv_inputs = cell(4, 1);
+        inv_inputs{1, 1} = {fullfile(deform_file.folder, deform_file.name)};
+        inv_inputs{2, 1} = {fullfile(resamp_file.folder, resamp_file.name)};
+        inv_inputs{3, 1} = ['i' deform_file.name];
+        inv_inputs{4, 1} = fullpath_output_folder(tp_idx);
+        spm_jobman('run', params.inverse_deformation_job, inv_inputs{:});
     end
 end
-    
-% Combine deformation fields and calculate resulting jacobian determinants
-% Reference is the first fixation (PFA) timepoint: index 1 after sorting (InSitu excluded).
-% For each timepoint X: combine (X -> mid-point) with (mid-point -> first PFA)
-% Result: Composite deformation from timepoint X to first PFA timepoint
-% Jacobian determinants are thus relative to the first PFA, not InSitu.
-for def_indx = 1:numel(deform_files)
-    disp(['. Computing composite deformation and jacobian determinant for timepoint: ' params.timepoint_name{def_indx}]);
-    [~, timepoint_folder] = fileparts(fullpath_output_folder{def_indx});
-    inputs = cell(6,1);
-    % Deformation from timepoint X to mid-point
-    inputs{1,1} = fullfile({deform_files(def_indx).folder}',{deform_files(def_indx).name}'); 
-    % Inverse deformation from mid-point to first PFA timepoint
-    inputs{2,1} = fullfile(fullpath_output_folder(1),['y_i' deform_files(1).name]); 
-    % Composite deformation: timepoint X -> first PFA timepoint
-    inputs{3,1} = ['CompositeDefToFirstExVivo_' timepoint_folder]; 
-    inputs{4,1} = fullpath_output_folder(def_indx); 
-    % Jacobian determinant of the composite deformation
-    inputs{5,1} = ['JacDet_CompositeDefToFirstExVivo_' timepoint_folder]; 
-    inputs{6,1} = fullpath_output_folder(def_indx); 
-    spm_jobman('run', params.combine_deformations_job, inputs{:});
+
+for tp_idx = 1:numel(files_to_deform)
+    deform_file = resolve_y_deform_for_resamp(deform_files, files_to_deform(tp_idx));
+    [~, timepoint_folder] = fileparts(fullpath_output_folder{tp_idx});
+    disp(['. Computing composite deformation and jacobian determinant for timepoint: ' timepoint_folder]);
+    combine_inputs = cell(6, 1);
+    combine_inputs{1, 1} = {fullfile(deform_file.folder, deform_file.name)};
+    combine_inputs{2, 1} = {first_pfa_inv_def};
+    combine_inputs{3, 1} = ['CompositeDefToFirstExVivo_' timepoint_folder];
+    combine_inputs{4, 1} = fullpath_output_folder(tp_idx);
+    combine_inputs{5, 1} = ['JacDet_CompositeDefToFirstExVivo_' timepoint_folder];
+    combine_inputs{6, 1} = fullpath_output_folder(tp_idx);
+    spm_jobman('run', params.combine_deformations_job, combine_inputs{:});
 end
 
 % Compress all output .nii to .nii.gz (TissueReg and subfolders)
@@ -279,4 +266,18 @@ end
 
 disp('. Longitudinal registration complete. Jacobian determinants computed from each timepoint to first PFA timepoint. Outputs saved as .nii.gz.');
 
+end
+
+function deform_file = resolve_y_deform_for_resamp(deform_files, resamp_file)
+%RESOLVE_Y_DEFORM_FOR_RESAMP  Match y_*RESAMP.nii to its cleaned*RESAMP source.
+
+    resamp_base = strip_nii_ext(resamp_file.name);
+    for k = 1:numel(deform_files)
+        if contains(deform_files(k).name, resamp_base)
+            deform_file = deform_files(k);
+            return;
+        end
+    end
+    error('compute_spm_longitudinal_shrinkage_to_first_fixation:MissingDeform', ...
+        'No y*RESAMP deformation found for %s.', resamp_file.name);
 end

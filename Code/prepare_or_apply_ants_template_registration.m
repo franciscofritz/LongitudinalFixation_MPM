@@ -224,16 +224,16 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
             continue;
         end
 
-        if ~is_reference_tp
-            [aff, wrp] = find_timepoint_transforms(opt_mtsat, genericTransf_files, warpFwd_files);
-            if isempty(aff) || isempty(wrp)
-                warning('No ANTs transforms for %s, skipping.', tp_name);
-                rmdir(out_dir, 's');
-                continue;
-            end
+        if is_reference_tp
+            [aff, wrp] = find_reference_forward_transforms( ...
+                output_path_prep, opt_mtsat, genericTransf_files, warpFwd_files);
         else
-            aff = '';
-            wrp = '';
+            [aff, wrp] = find_timepoint_transforms(opt_mtsat, genericTransf_files, warpFwd_files);
+        end
+        if isempty(aff) || isempty(wrp)
+            warning('No ANTs transforms for %s, skipping.', tp_name);
+            rmdir(out_dir, 's');
+            continue;
         end
 
         mtsat_header_repaired = (~isempty(opt_mtsat) && contains(opt_mtsat, '_headerRepaired')) || ...
@@ -277,18 +277,10 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
             out_name = ['anLR_' prepared_inputs(m).name];
             out_path = fullfile(out_dir, out_name);
 
-            if is_reference_tp
-                [ok, msg] = copyfile(inp, out_path);
-                st = double(~ok);
-                if st ~= 0
-                    warning('Copy failed for %s: %s', prepared_inputs(m).name, msg);
-                end
-            else
-                cmd = build_ants_apply_cmd(ref_image, interp, [ref_transform_args, {wrp}, {aff}], inp, out_path);
-                [st, msg] = system(cmd);
-                if st ~= 0
-                    warning('antsApplyTransforms failed for %s: %s', prepared_inputs(m).name, msg);
-                end
+            cmd = build_ants_apply_cmd(ref_image, interp, [ref_transform_args, {wrp}, {aff}], inp, out_path);
+            [st, msg] = system(cmd);
+            if st ~= 0
+                warning('antsApplyTransforms failed for %s: %s', prepared_inputs(m).name, msg);
             end
         end
 
@@ -496,6 +488,21 @@ function file_path = first_matching_path(folder_path, patterns)
             return;
         end
     end
+end
+
+function [aff, wrp] = find_reference_forward_transforms(output_path_prep, opt_mtsat, genericTransf_files, warpFwd_files)
+%FIND_REFERENCE_FORWARD_TRANSFORMS  Forward warp+affine for the reference timepoint.
+%   In-situ reference: insitu_to_template/*0GenericAffine + *1Warp.
+%   Brain5 first-PFA reference: same pairing as other template inputs (input0000).
+
+    insitu_dir = fullfile(output_path_prep, 'insitu_to_template');
+    if exist(insitu_dir, 'dir')
+        files = find_inverse_transform_files(insitu_dir, '');
+        aff = files.affine;
+        wrp = files.fwd_warp;
+        return;
+    end
+    [aff, wrp] = find_timepoint_transforms(opt_mtsat, genericTransf_files, warpFwd_files);
 end
 
 function tp_name = infer_timepoint_from_optimized_name(name)

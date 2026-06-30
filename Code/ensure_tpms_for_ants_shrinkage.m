@@ -14,7 +14,7 @@ function tpm_folder = ensure_tpms_for_ants_shrinkage( ...
         mkdir(tpm_output_folder);
     end
     if has_shrinkage_tpm_classes(tpm_output_folder)
-        disp(['. Using cached ANTs shrinkage TPMs: ' tpm_output_folder]);
+        log_step55_segmentation_inputs('ANTs', 'using cached tissue classes', tpm_output_folder);
         tpm_folder = tpm_output_folder;
         return;
     end
@@ -26,7 +26,8 @@ function tpm_folder = ensure_tpms_for_ants_shrinkage( ...
     seg_file = resolve_synthseg_seg_file(first_pfa_threshold_dir);
     if ~isempty(seg_file)
         [~, basename_prefix] = fileparts(strip_nii_ext(get_file_name(ref_mtsat)));
-        disp(['. Building ANTs shrinkage TPMs from synthseg_seg: ' seg_file]);
+        log_step55_segmentation_inputs('ANTs', ...
+            'SynthSeg label map -> SPM tissue classes', seg_file, ref_mtsat);
         build_tpms_from_synthseg_seg(seg_file, tpm_output_folder, basename_prefix, ref_mtsat);
         if has_shrinkage_tpm_classes(tpm_output_folder)
             tpm_folder = tpm_output_folder;
@@ -34,7 +35,8 @@ function tpm_folder = ensure_tpms_for_ants_shrinkage( ...
         end
     end
 
-    disp(['. Building ANTs shrinkage TPMs via SPM on native MTsat: ' ref_mtsat]);
+    log_step55_segmentation_inputs('ANTs', ...
+        'SPM single-channel segmentation on native MTsat', ref_mtsat, ref_mtsat);
     run_spm_mtsat_shrinkage_tpms(ref_mtsat, tpm_output_folder);
 
     if ~has_shrinkage_tpm_classes(tpm_output_folder)
