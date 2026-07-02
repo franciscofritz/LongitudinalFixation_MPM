@@ -1,9 +1,9 @@
 function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
         longreg_root, tpm_output_folder, brain_path)
-%ENSURE_TPMS_FOR_SPM_SHRINKAGE c1-c3 on LongReg RESAMP grid (r*MTsat*RESAMP).
+%ENSURE_TPMS_FOR_SPM_SHRINKAGE c1-c3 on LongReg RESAMP grid (cleaned*MTsat*RESAMP).
 %
 %   Prefers autoalign c1-c3 under LongReg/{first_pfa}; resamples to RESAMP
-%   reference if needed. Fallback: SPM on r*MTsat*RESAMP.
+%   reference if needed. Fallback: SPM on cleaned*MTsat*RESAMP.
 
     brain_config = load_brain_config(brain_path);
     shrinkage_ctx = resolve_shrinkage_timepoints(brain_config);
@@ -13,6 +13,9 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
         mkdir(tpm_output_folder);
     end
     if has_shrinkage_tpm_classes(tpm_output_folder)
+        warning('ensure_tpms_for_spm_shrinkage:UsingCachedTPMs', ...
+            ['Using cached SPM shrinkage TPMs in %s. Delete this folder to rebuild.', ...
+             ''], tpm_output_folder);
         log_step55_segmentation_inputs('SPM', 'using cached tissue classes', tpm_output_folder);
         tpm_folder = tpm_output_folder;
         return;
