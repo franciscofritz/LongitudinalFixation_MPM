@@ -1,7 +1,7 @@
 function summarize_tissuewise_mpm_metrics_in_template_space(input_folder_list,output_folder,params)
 
 table_varNames = ["MPM-Contrast","ROI","Time","FolderName","Fixative","Threshold",...
-                  "Perc_VolumeChange","Mean_Region","Sd_mean_Region",...
+                  "rV_SPM","rV_ANTs","Mean_Region","Sd_mean_Region",...
                   "SEM_mean_Region","Median_Region","Sd_median_Region","SEM_median_Region"];
 
 assert_output_folder_does_not_contain_inputs(input_folder_list, output_folder);
@@ -57,13 +57,18 @@ if ~has_shrinkage_tpm_classes(tissue_folder)
     error('Reference tissue_classes missing c1-c3 in %s.', tissue_folder);
 end
 disp(['.. Using reference tissue_classes: ' tissue_folder]);
-[commonTissueClasses, BrainMask] = load_TPMs_for_analysis(tissue_folder);
+[commonTissueClasses, BrainMask, brain_mask_ref_mpm] = load_TPMs_for_analysis(tissue_folder);
 commonTissueClasses = reshape(commonTissueClasses,[],size(commonTissueClasses,4));
 ListName_ForTable_TS= ["dGM";"cGM";"WM";"CSF"]';
+
+reference_tp_dir = fileparts(tissue_folder);
+[~, reference_timepoint_folder] = fileparts(reference_tp_dir);
 
 % Get bubble mask here:
 disp('.. Estimating all bubble masks in nLR space.');
 params_bubble.Brain_Mask = BrainMask;
+params_bubble.brain_mask_reference_nii = brain_mask_ref_mpm;
+params_bubble.reference_timepoint_folder = reference_timepoint_folder;
 params_bubble.folder_names = params.folder_names;
 
 if ~exist(params.tmp_path_bubbles,'dir')
@@ -83,22 +88,13 @@ for indx_folders = 1:numel(input_folder_list)
 
     [anLR_MTsat, anLR_R1, anLR_R2s, anLR_A] = load_anLR_MPMs_for_analysis(input_folder_list{indx_folders});
     
-    for threshold_indx = 1:5
-        threshold_value = 0.4 + 0.1*threshold_indx;
+    for threshold_value = tissue_tpm_thresholds()
         disp(['... creating table with TPMs threshold of ' num2str(threshold_value)]);           
         disp('... ... getting values for tissue classes');
                 
-        Th_Map_anLR = double(squeeze((commonTissueClasses > threshold_value .* squeeze(anLR_LocalBubbleMask(:,indx_folders)))));
+        Th_Map_anLR = double(squeeze((commonTissueClasses > threshold_value) .* squeeze(anLR_LocalBubbleMask(:,indx_folders))));
         Th_Map_anLR_count = squeeze(sum(Th_Map_anLR,1))';
         Th_Map_anLR(Th_Map_anLR(:,:) == 0) = NaN;
-
-        %if indx_folders > 1
-        %    PercVolChange_anLR_TPMs(:,1) = get_TissueShrinkage(input_folder_list{indx_folders},...
-        %                                                       params.segments_for_shrinkage_estimation);
-        %else
-            PercVolChange_anLR_TPMs = ones(3,1);
-        %end
-        PercVolChange_anLR_TPMs(4,1) = 0;
 
         tissue_class_list = ListName_ForTable_TS(:);
             
@@ -132,7 +128,6 @@ for indx_folders = 1:numel(input_folder_list)
             
             tissue_class_varName = repmat(tissue_class_list,1,size(mean_values,2));
             tissue_class_varName = tissue_class_varName(:);       
-            PercVolume_varName = PercVolChange_anLR_TPMs(:);
             
             Time_varName = repmat(time_in_days(indx_folders),size_for_table,1);
             Fixative_varName = repmat(fixative_info(indx_folders),size_for_table,1);
@@ -141,7 +136,8 @@ for indx_folders = 1:numel(input_folder_list)
             
             entry_to_append = horzcat(cellstr(contrast_name),cellstr(tissue_class_varName),num2cell(Time_varName),Folder_varName,...
                                       cellstr(Fixative_varName),num2cell(Threshold_varName),...
-                                      num2cell(PercVolume_varName),num2cell(mean_values),num2cell(sd_values),...
+                                      num2cell(NaN(size_for_table,1)),num2cell(NaN(size_for_table,1)),...
+                                      num2cell(mean_values),num2cell(sd_values),...
                                       num2cell(sem_values),num2cell(median_values),num2cell(mad_values),num2cell(sem_mad_values));
         
             cell_for_table_TS = [cell_for_table_TS;entry_to_append];
@@ -149,14 +145,17 @@ for indx_folders = 1:numel(input_folder_list)
         end
     end
     
-    clearvars Th_Map_anLR PercVolChange_anLR_TPMs;
+    clearvars Th_Map_anLR;
 end
 
 if ~params.isTSavailable && params.tissue_class_analysis_only
     disp('Table for tissue classes saved');
     TableTissue = cell2table(cell_for_table_TS,"VariableNames",table_varNames);
-    save(fullfile(output_folder,[datestr(today,'yymmdd') '_TableSummaryMPMs_wTS.mat']),'TableTissue');
-    params.TStable = fullfile(output_folder,[datestr(today,'yymmdd') '_TableSummaryMPMs_wTS.mat']);
+    TableTissue = merge_step6_shrinkage_rv_columns(TableTissue, params);
+    table_date_prefix = resolve_step6_table_date_prefix(params);
+    table_output_path = fullfile(output_folder, [table_date_prefix '_TableSummaryMPMs_wTS.mat']);
+    save(table_output_path,'TableTissue');
+    params.TStable = table_output_path;
 end
 
 if params.tissue_class_analysis_only
@@ -187,4 +186,36 @@ end
 
 function path_with_sep = append_path_separator(path_in)
     path_with_sep = fullfile(path_in, '');
+end
+
+function TableTissue = merge_step6_shrinkage_rv_columns(TableTissue, params)
+    if ~isfield(params, 'preprocessing_work_dir') || isempty(params.preprocessing_work_dir) || ...
+            ~isfield(params, 'run_date') || isempty(params.run_date)
+        warning('merge_step6_shrinkage_rv_columns:MissingPaths', ...
+            'Step 6: preprocessing_work_dir or run_date not set; rV_SPM and rV_ANTs remain NaN.');
+        return;
+    end
+
+    rv_paths = resolve_shrinkage_rv_tables_for_step6(params.preprocessing_work_dir, params.run_date);
+    if isfield(params, 'steps_to_execute') && ~isempty(params.steps_to_execute) && ...
+            ~any(is_tissue_shrinkage_step(params.steps_to_execute)) && ...
+            ~strcmp(rv_paths.status, 'ok') && ~strcmp(rv_paths.status, 'partial_methods')
+        warning('merge_step6_shrinkage_rv_columns:Step55Skipped', ...
+            'Step 6: Step 5.5 was not run and no shrinkage tables were found; rV columns are NaN.');
+    end
+
+    if ~isempty(rv_paths.spm_path)
+        TableTissue = merge_shrinkage_rv_into_mpm_table(TableTissue, rv_paths.spm_path, 'rV_SPM');
+    end
+    if ~isempty(rv_paths.ants_path)
+        TableTissue = merge_shrinkage_rv_into_mpm_table(TableTissue, rv_paths.ants_path, 'rV_ANTs');
+    end
+end
+
+function table_date_prefix = resolve_step6_table_date_prefix(params)
+    if isfield(params, 'run_date') && ~isempty(params.run_date)
+        table_date_prefix = char(params.run_date);
+        return;
+    end
+    table_date_prefix = datestr(today, 'yymmdd');
 end
