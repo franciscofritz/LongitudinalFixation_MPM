@@ -2,9 +2,8 @@ function tpm_folder = ensure_tpms_for_ants_shrinkage( ...
         threshold_mpm_root, tpm_output_folder, brain_path, preprocessing_work_dir, analysis_date_prefix)
 %ENSURE_TPMS_FOR_ANTS_SHRINKAGE c1-c3 on native first-PFA grid (ANTs JacDet -R).
 %
-%   B1: ThresholdMPM synthseg_seg resampled to native first-PFA MTsat.
-%   B2: SPM segmentation on native first-PFA cleaned_masked_th_tr MTsat.
-%   Does not use TissueReg tissue_classes (different grid / purpose).
+%   SPM single-channel segmentation on native first-PFA cleaned_masked_th_tr MTsat.
+%   Does not use SynthSeg label maps (binary masks) or TissueReg tissue_classes.
 
     brain_config = load_brain_config(brain_path);
     shrinkage_ctx = resolve_shrinkage_timepoints(brain_config);
@@ -14,6 +13,9 @@ function tpm_folder = ensure_tpms_for_ants_shrinkage( ...
         mkdir(tpm_output_folder);
     end
     if has_shrinkage_tpm_classes(tpm_output_folder)
+        warning('ensure_tpms_for_ants_shrinkage:UsingCachedTPMs', ...
+            ['Using cached ANTs shrinkage TPMs in %s. Delete this folder to rebuild ', ...
+             'with SPM soft tissue probability maps.'], tpm_output_folder);
         log_step55_segmentation_inputs('ANTs', 'using cached tissue classes', tpm_output_folder);
         tpm_folder = tpm_output_folder;
         return;
@@ -21,19 +23,6 @@ function tpm_folder = ensure_tpms_for_ants_shrinkage( ...
 
     ref_mtsat = resolve_native_first_pfa_mtsat( ...
         threshold_mpm_root, first_pfa_folder, preprocessing_work_dir, analysis_date_prefix);
-    first_pfa_threshold_dir = fullfile(threshold_mpm_root, first_pfa_folder);
-
-    seg_file = resolve_synthseg_seg_file(first_pfa_threshold_dir);
-    if ~isempty(seg_file)
-        [~, basename_prefix] = fileparts(strip_nii_ext(get_file_name(ref_mtsat)));
-        log_step55_segmentation_inputs('ANTs', ...
-            'SynthSeg label map -> SPM tissue classes', seg_file, ref_mtsat);
-        build_tpms_from_synthseg_seg(seg_file, tpm_output_folder, basename_prefix, ref_mtsat);
-        if has_shrinkage_tpm_classes(tpm_output_folder)
-            tpm_folder = tpm_output_folder;
-            return;
-        end
-    end
 
     log_step55_segmentation_inputs('ANTs', ...
         'SPM single-channel segmentation on native MTsat', ref_mtsat, ref_mtsat);

@@ -4,8 +4,7 @@ function tissue_classes_folder = ensure_step6_reference_tissue_classes( ...
 %
 %   Location: TissueReg/{ref_tp}/tissue_classes
 %   ref_tp = in-situ if present, else first PFA (Brain5).
-%   B1: ThresholdMPM synthseg_seg -> resample to native anLR_*MTsat in TissueReg.
-%   B2: SPM on native anLR_*MTsat in TissueReg.
+%   SPM segmentation on native anLR_*MTsat in TissueReg (soft TPMs).
 
     brain_config = load_brain_config(brain_path);
     ref_tp = resolve_tissue_reg_reference_timepoint(brain_config);
@@ -13,6 +12,9 @@ function tissue_classes_folder = ensure_step6_reference_tissue_classes( ...
     tissue_classes_folder = fullfile(ref_tissue_reg_dir, 'tissue_classes');
 
     if has_shrinkage_tpm_classes(tissue_classes_folder)
+        warning('ensure_step6_reference_tissue_classes:UsingCachedTPMs', ...
+            ['Using cached Step 6 tissue_classes in %s. Delete this folder to rebuild ', ...
+             'with SPM soft tissue probability maps.'], tissue_classes_folder);
         disp(['Step 6: Using reference tissue_classes: ' tissue_classes_folder]);
         return;
     end
@@ -23,21 +25,9 @@ function tissue_classes_folder = ensure_step6_reference_tissue_classes( ...
     end
 
     ref_mtsat = resolve_anlr_mtsat_in_tissue_reg(tissue_reg_root, ref_tp);
-    threshold_ref_dir = fullfile(threshold_mpm_root, ref_tp);
-    [~, basename_prefix] = fileparts(strip_nii_ext(get_file_name(ref_mtsat)));
 
-    seg_file = '';
-    if exist(threshold_ref_dir, 'dir')
-        seg_file = resolve_synthseg_seg_file(threshold_ref_dir);
-    end
-
-    if ~isempty(seg_file)
-        disp(['Step 6: Creating tissue_classes from synthseg_seg for ' ref_tp]);
-        build_tpms_from_synthseg_seg(seg_file, tissue_classes_folder, basename_prefix, ref_mtsat);
-    else
-        disp(['Step 6: Creating tissue_classes via SPM on native anLR MTsat for ' ref_tp]);
-        run_spm_mtsat_shrinkage_tpms(ref_mtsat, tissue_classes_folder);
-    end
+    disp(['Step 6: Creating tissue_classes via SPM on native anLR MTsat for ' ref_tp]);
+    run_spm_mtsat_shrinkage_tpms(ref_mtsat, tissue_classes_folder);
 
     if ~has_shrinkage_tpm_classes(tissue_classes_folder)
         error('ensure_step6_reference_tissue_classes:BuildFailed', ...
