@@ -1,8 +1,8 @@
 function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_dir, step_folder_names, timepoint_names, params)
 %COMPUTE_TISSUE_SHRINKAGE_STEP Step 5.5 – SPM and ANTs tissue shrinkage tables + correlation.
 
-    TPM_THRESHOLD = 0.5;
-    ROI_NAMES = {'dGM'; 'cGM'; 'WM'};
+    tpm_thresholds = tissue_tpm_thresholds();
+    roi_names = {'dGM'; 'cGM'; 'WM'};
 
     brain_config = load_brain_config(brain_path);
     shrinkage_ctx = resolve_shrinkage_timepoints(brain_config);
@@ -13,25 +13,17 @@ function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_d
         steps_to_run = params.steps_to_execute(:)';
     end
 
-    analysis_date = '';
-    if isfield(params, 'analysis_date') && ~isempty(params.analysis_date)
-        analysis_date = params.analysis_date;
-    end
+    run_date = resolve_canonical_pipeline_run_date(brain_path, params);
+    analysis_date_prefix = [run_date '_'];
 
-    [spm_shrinkage_root, spm_shrinkage_name, shrinkage_yyymmdd] = ...
-        resolve_spm_tissue_shrinkage_folder(brain_path, analysis_date);
+    [spm_shrinkage_root, spm_shrinkage_name, ~] = ...
+        resolve_spm_tissue_shrinkage_folder(brain_path, run_date);
     if isempty(spm_shrinkage_root)
         spm_shrinkage_root = fullfile(brain_path, step_folder_names{8});
     else
         fprintf('Step 5.5: Using SPM TissueShrinkage folder %s\n', spm_shrinkage_name);
     end
 
-    analysis_date_prefix = '';
-    if ~isempty(shrinkage_yyymmdd)
-        analysis_date_prefix = [shrinkage_yyymmdd '_'];
-    elseif ~isempty(analysis_date)
-        analysis_date_prefix = [analysis_date '_'];
-    end
     shrinkage_paths = get_shrinkage_work_paths(preprocessing_work_dir, analysis_date_prefix);
     ensure_shrinkage_directories(shrinkage_paths);
 
@@ -56,37 +48,37 @@ function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_d
     result.figure_paths = struct();
 
     if compute_spm_rv
-        spm_rows = build_shrinkage_table_rows( ...
-            shrinkage_ctx, spm_shrinkage_root, tpm_folder_spm, TPM_THRESHOLD, 'spm', ROI_NAMES);
+        spm_rows = build_shrinkage_rows_all_thresholds( ...
+            shrinkage_ctx, spm_shrinkage_root, tpm_folder_spm, tpm_thresholds, 'spm', roi_names);
         if isempty(spm_rows)
             warning('compute_tissue_shrinkage_step:NoSpmRows', ...
-                'SPM shrinkage computation produced no rows; writing all-zero rV_SPM.');
-            spm_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+                'SPM shrinkage computation produced no rows; writing all-NaN rV_SPM.');
+            spm_rows = build_shrinkage_missing_rows(shrinkage_ctx, tpm_thresholds, roi_names);
         end
     else
-        fprintf('Step 5.5: SPM shrinkage not available; writing all-zero rV_SPM.\n');
-        spm_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+        fprintf('Step 5.5: SPM shrinkage not available; writing all-NaN rV_SPM.\n');
+        spm_rows = build_shrinkage_missing_rows(shrinkage_ctx, tpm_thresholds, roi_names);
     end
     if ~isempty(spm_rows)
         result.spm_table_path = save_shrinkage_table( ...
-            spm_rows, shrinkage_paths.tables, brain_name, 'rVSPM');
+            spm_rows, shrinkage_paths.tables, brain_name, 'rVSPM', run_date);
     end
 
     if compute_ants_rv
-        ants_rows = build_shrinkage_table_rows( ...
-            shrinkage_ctx, shrinkage_paths.ants_composite, tpm_folder_ants, TPM_THRESHOLD, 'ants', ROI_NAMES);
+        ants_rows = build_shrinkage_rows_all_thresholds( ...
+            shrinkage_ctx, shrinkage_paths.ants_composite, tpm_folder_ants, tpm_thresholds, 'ants', roi_names);
         if isempty(ants_rows)
             warning('compute_tissue_shrinkage_step:NoAntsRows', ...
-                'ANTs shrinkage computation produced no rows; writing all-zero rV_ANTs.');
-            ants_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+                'ANTs shrinkage computation produced no rows; writing all-NaN rV_ANTs.');
+            ants_rows = build_shrinkage_missing_rows(shrinkage_ctx, tpm_thresholds, roi_names);
         end
     else
-        fprintf('Step 5.5: ANTs shrinkage not available; writing all-zero rV_ANTs.\n');
-        ants_rows = build_shrinkage_zero_rows(shrinkage_ctx, TPM_THRESHOLD, ROI_NAMES);
+        fprintf('Step 5.5: ANTs shrinkage not available; writing all-NaN rV_ANTs.\n');
+        ants_rows = build_shrinkage_missing_rows(shrinkage_ctx, tpm_thresholds, roi_names);
     end
     if ~isempty(ants_rows)
         result.ants_table_path = save_shrinkage_table( ...
-            ants_rows, shrinkage_paths.tables, brain_name, 'rVANTs');
+            ants_rows, shrinkage_paths.tables, brain_name, 'rVANTs', run_date);
     end
 
     if isempty(result.spm_table_path) && isempty(result.ants_table_path)
@@ -98,6 +90,20 @@ function result = compute_tissue_shrinkage_step(brain_path, preprocessing_work_d
             compute_spm_rv && compute_ants_rv
         result.figure_paths = plot_rv_method_correlation_figure( ...
             result.spm_table_path, result.ants_table_path, shrinkage_paths.figures, brain_name);
+    end
+end
+
+function rows = build_shrinkage_rows_all_thresholds( ...
+        shrinkage_ctx, jacobian_root, tpm_folder, thresholds, method, roi_names)
+    rows = table('Size', [0, 4], ...
+        'VariableTypes', {'string', 'string', 'double', 'double'}, ...
+        'VariableNames', {'ROI', 'FolderName', 'Threshold', 'rV'});
+
+    for threshold_idx = 1:numel(thresholds)
+        threshold = thresholds(threshold_idx);
+        threshold_rows = build_shrinkage_table_rows( ...
+            shrinkage_ctx, jacobian_root, tpm_folder, threshold, method, roi_names);
+        rows = [rows; threshold_rows]; %#ok<AGROW>
     end
 end
 
@@ -196,7 +202,7 @@ function rows = build_shrinkage_table_rows( ...
     end
 end
 
-function table_path = save_shrinkage_table(rows, tables_folder, brain_name, method_tag)
+function table_path = save_shrinkage_table(rows, tables_folder, brain_name, method_tag, run_date)
     if strcmp(method_tag, 'rVSPM')
         TableTissue = table(rows.ROI, rows.FolderName, rows.Threshold, rows.rV, ...
             'VariableNames', {'ROI', 'FolderName', 'Threshold', 'rV_SPM'});
@@ -205,7 +211,7 @@ function table_path = save_shrinkage_table(rows, tables_folder, brain_name, meth
             'VariableNames', {'ROI', 'FolderName', 'Threshold', 'rV_ANTs'});
     end
     table_path = fullfile(tables_folder, ...
-        [datestr(today, 'yymmdd') '_' brain_name '_TableSummary_' method_tag '_wTS.mat']);
+        [run_date '_' brain_name '_TableSummary_' method_tag '_wTS.mat']);
     save(table_path, 'TableTissue');
     fprintf('. Saved %s table: %s\n', method_tag, table_path);
 end

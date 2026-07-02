@@ -6,6 +6,10 @@ function figure_paths = plot_rv_method_correlation_figure(spm_table_path, ants_t
     spm_table = spm_data.TableTissue;
     ants_table = ants_data.TableTissue;
 
+    correlation_threshold = 0.9;
+    spm_table = spm_table(spm_table.Threshold == correlation_threshold, :);
+    ants_table = ants_table(ants_table.Threshold == correlation_threshold, :);
+
     tissue_classes = {'dGM', 'cGM', 'WM'};
     figure_paths = struct('scatter_png', '', 'scatter_svg', '');
 
