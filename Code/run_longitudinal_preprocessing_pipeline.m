@@ -511,6 +511,7 @@ function run_longitudinal_preprocessing_pipeline(brain_path, pipeline_options)
         else
             step_options.sub_space_analysis = 0;  % default: not used by summarize_tissuewise_mpm_metrics_in_template_space
         end
+        step_options.steps_to_execute = pipeline_options.steps_to_execute;
         disp('FAST MODE ACTIVATED!');
 
         % Load MPMs from TissueReg, but write analysis outputs outside it.

@@ -136,6 +136,8 @@ switch step_number
         step_options.synthseg_options.dilation_radius = 4;
         step_options.synthseg_options.intensity_range_expansion = 0.2;
 
+        step_options.spm_segmentation_resamp_mtsat_job = {fullfile(path_code_jobfile,'get_tpms_from_mtsat_resamp_for_shrinkage_job.m')};
+
     case 6 % Analysis and data summary (Step 6; was Step 7 before merging Step 4 into Step 5)
         % Use brain_config.mat for all metadata. Find latest YYMMDD_TissueReg
         % (e.g. 260108, then 250515) and load analysis files from there.
@@ -160,6 +162,8 @@ switch step_number
         step_options.analysis_folder = analysis_folder_path;
         step_options.tissue_reg_path = tissue_reg_path;
         step_options.tissue_reg_folder = tissue_reg_folder;
+        step_options.run_date = tissue_reg_yyymmdd;
+        step_options.preprocessing_work_dir = pthout;
 
         Previous_table = dir(fullfile(analysis_folder_path,'*_TableSummary*.mat'));
         step_options.isTSavailable = 0;
