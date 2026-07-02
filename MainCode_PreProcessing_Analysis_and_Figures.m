@@ -66,7 +66,7 @@ end
 
 function preprocessing_options = build_preprocessing_options()
     preprocessing_options.clean_tmp_dir = 1;
-    preprocessing_options.steps_to_execute = 6;
+    preprocessing_options.steps_to_execute = [5.5, 6];
     preprocessing_options.analysis_date = '260108';
     preprocessing_options.analyse_only = [];
     preprocessing_options.tissue_class_analysis_only = 1;
@@ -74,34 +74,15 @@ function preprocessing_options = build_preprocessing_options()
 end
 
 function update_spm_relative_volume_tables(analyzed_data_folders)
+% Deprecated: Step 6 now writes rV_SPM/rV_ANTs directly into *_wTS.mat tables.
     for brain_index = 1:numel(analyzed_data_folders)
         analysis_folder = analyzed_data_folders{brain_index};
-        table_brain = dir(fullfile(analysis_folder,'*_TableSummaryMPMs_wTS.mat'));
-        load(fullfile(table_brain.folder,table_brain.name),'TableTissue');
-        full_table = TableTissue;
-        mpm_contrasts = unique(full_table.("MPM-Contrast"));
-        table_rV_SPM = dir(fullfile(fileparts(analysis_folder),'*rVSPM*.mat'));
-        if isempty(table_rV_SPM)
+        table_path = resolve_latest_wts_summary_table(analysis_folder);
+        if isempty(table_path)
             continue;
         end
-        disp(['rV SPM data found for ' fileparts(analysis_folder) '. Updating...']);
-        load(fullfile(table_rV_SPM.folder,table_rV_SPM.name),'TableTissue');
-        spm_table = TableTissue;
-
-        for mpm_index = 1:numel(mpm_contrasts)
-            mpm_rows = ismember(full_table.("MPM-Contrast"),mpm_contrasts{mpm_index});
-            contrast_table = full_table(mpm_rows,:);
-            
-            [matched_rows, matched_locations] = ismember( ...
-                string(contrast_table.FolderName) + "_" + string(contrast_table.ROI), ...
-                string(spm_table.FolderName)  + "_" + string(spm_table.ROI) );
-
-            contrast_table.rV_SPM(matched_rows) = spm_table.rV_SPM(matched_locations(matched_rows));
-            full_table.rV_SPM(mpm_rows) = contrast_table.rV_SPM;
-        end
-
-        TableTissue = full_table;
-        save(fullfile(analysis_folder,[datestr(today,'yymmdd') '_TableSummaryMPMs_UPDATED_wTS.mat']),'TableTissue');
+        fprintf(['Skipping legacy rV merge for %s; table already at %s\n'], ...
+            fileparts(analysis_folder), table_path);
     end
 end
 

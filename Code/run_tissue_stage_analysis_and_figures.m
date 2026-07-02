@@ -13,22 +13,13 @@ params.region_value_column = region_value_column;
 for brain_data = 1:numel(analysis_folder_paths)
     % Thing used for legend:
     [~,f{brain_data},~] = fileparts(fileparts(analysis_folder_paths{brain_data}));
-    % Find the table
-    summary_table_files = dir(fullfile(analysis_folder_paths{brain_data},'*_TableSummaryMPMs_UPDATED_wTS.mat'));
-
-    if isempty(summary_table_files)
-        summary_table_files = dir(fullfile(analysis_folder_paths{brain_data},'*_TableSummaryMPMs_wTS.mat'));
-        disp('Using not updated table...'); 
-    else
-        disp('Using updated table...'); 
+    % Find the table (latest wTS by date; legacy UPDATED fallback)
+    table_path = resolve_latest_wts_summary_table(analysis_folder_paths{brain_data});
+    if isempty(table_path)
+        error('No TableSummaryMPMs_wTS.mat found in %s.', analysis_folder_paths{brain_data});
     end
-
-    if numel(summary_table_files) > 1
-        disp(['More than one table made for this brain. The last date analysis will be taken: ' summary_table_files(end).name]);
-        load(fullfile(summary_table_files(end).folder,summary_table_files(end).name));
-    else
-        load(fullfile(summary_table_files.folder,summary_table_files.name));
-    end
+    fprintf('Using table: %s\n', table_path);
+    load(table_path, 'TableTissue');
 
     switch params.stats
         case 'Mean'
@@ -195,7 +186,7 @@ end
 %params.rVol_metric = 'ANTs';
 %correlation_shrinkage_MPM(mpm_values_by_contrast,ants_relative_volume_by_contrast,fit_brain_names_by_contrast,fit_times_by_contrast,params);
 params.rVol_metric = 'SPM';
-params.plot_MPM_x_rV_time_correlation = true;
+params.plot_MPM_vs_inv_rV_fit = true;
 correlation_shrinkage_MPM(mpm_values_by_contrast,spm_relative_volume_by_contrast,fit_brain_names_by_contrast,fit_times_by_contrast,params);
 
 model_fit_options.insitu_reference_mean = insitu_reference_mean;

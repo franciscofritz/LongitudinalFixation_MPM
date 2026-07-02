@@ -35,7 +35,7 @@ function table_template = create_table_template_from_config(brain_config, table_
     switch lower(table_type)
         case 'tissue'
             % Tissue class table (dGM, cGM, WM, CSF)
-            table_varNames = [base_vars, "Perc_VolumeChange", stats_vars];
+            table_varNames = [base_vars, "rV_SPM", "rV_ANTs", stats_vars];
             
         case 'wmfibres' | 'wm'
             % White matter fibres table
