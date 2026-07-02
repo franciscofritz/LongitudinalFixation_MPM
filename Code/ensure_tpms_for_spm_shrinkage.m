@@ -14,8 +14,7 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
     end
     if has_shrinkage_tpm_classes(tpm_output_folder)
         warning('ensure_tpms_for_spm_shrinkage:UsingCachedTPMs', ...
-            ['Using cached SPM shrinkage TPMs in %s. Delete this folder to rebuild.', ...
-             ''], tpm_output_folder);
+            'Using cached SPM shrinkage TPMs in %s. Delete this folder to rebuild.', tpm_output_folder);
         log_step55_segmentation_inputs('SPM', 'using cached tissue classes', tpm_output_folder);
         tpm_folder = tpm_output_folder;
         return;
