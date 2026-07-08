@@ -4,7 +4,16 @@ set -euo pipefail
 INPUT_LIST="${1:-input_list.txt}"
 TOL="${ORTHO_TOL:-1e-5}"
 
-python - "$INPUT_LIST" "$TOL" <<'PY'
+command -v python3 >/dev/null 2>&1 || {
+    echo "python3 is required for header repair." >&2
+    exit 1
+}
+python3 -c "import numpy, nibabel" >/dev/null 2>&1 || {
+    echo "python3 with NumPy and nibabel is required (pip install numpy nibabel)." >&2
+    exit 1
+}
+
+python3 - "$INPUT_LIST" "$TOL" <<'PY'
 import os
 import sys
 import shutil

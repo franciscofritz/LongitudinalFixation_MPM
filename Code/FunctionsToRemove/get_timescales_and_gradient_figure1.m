@@ -1,7 +1,7 @@
 function get_timescales_and_gradient_figure1(data_table,params)
 
-brain_list =  unique(data_table.Brain_Name);
-colour_list = brewermap(numel(brain_list),'Dark2');
+brain_list = unique(data_table.Brain_Name, 'stable');
+colour_list = get_brain_plot_colours(brain_list);
 
 fig_handle = figure;
 set(fig_handle,get_default_figure_settings());

@@ -3,7 +3,8 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
 %ENSURE_TPMS_FOR_SPM_SHRINKAGE c1-c3 on LongReg RESAMP grid (cleaned*MTsat*RESAMP).
 %
 %   Prefers autoalign c1-c3 under LongReg/{first_pfa}; resamples to RESAMP
-%   reference if needed. Fallback: SPM on cleaned*MTsat*RESAMP.
+%   reference if needed. Fallback: SPM on cleaned*MTsat*RESAMP, then optional
+%   SynthSeg label cleanup of cerebellum, brainstem, and ventricles.
 
     brain_config = load_brain_config(brain_path);
     shrinkage_ctx = resolve_shrinkage_timepoints(brain_config);
@@ -12,16 +13,18 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
     if ~exist(tpm_output_folder, 'dir')
         mkdir(tpm_output_folder);
     end
+
+    ref_mtsat = resolve_spm_resamp_reference_mtsat(longreg_root, first_pfa_folder);
+    source_tpm_dir = find_autoalign_tpm_source_dir(longreg_root, first_pfa_folder);
+
     if has_shrinkage_tpm_classes(tpm_output_folder)
         warning('ensure_tpms_for_spm_shrinkage:UsingCachedTPMs', ...
             'Using cached SPM shrinkage TPMs in %s. Delete this folder to rebuild.', tpm_output_folder);
         log_step55_segmentation_inputs('SPM', 'using cached tissue classes', tpm_output_folder);
-        tpm_folder = tpm_output_folder;
+        [tpm_folder, ~] = clean_tpms_with_synthseg_labels( ...
+            tpm_output_folder, ref_mtsat, brain_path, 'SPM');
         return;
     end
-
-    ref_mtsat = resolve_spm_resamp_reference_mtsat(longreg_root, first_pfa_folder);
-    source_tpm_dir = find_autoalign_tpm_source_dir(longreg_root, first_pfa_folder);
 
     if ~isempty(source_tpm_dir) && has_shrinkage_tpm_classes(source_tpm_dir)
         autoalign_files = list_tpm_class_files_in_dir(source_tpm_dir);
@@ -29,6 +32,8 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
             'autoalign tissue classes (resampled to RESAMP grid if needed)', ...
             autoalign_files, ref_mtsat);
         copy_or_resample_tpm_classes(source_tpm_dir, tpm_output_folder, ref_mtsat);
+        [tpm_output_folder, ~] = clean_tpms_with_synthseg_labels( ...
+            tpm_output_folder, ref_mtsat, brain_path, 'SPM');
         if has_shrinkage_tpm_classes(tpm_output_folder)
             tpm_folder = tpm_output_folder;
             return;
@@ -38,6 +43,8 @@ function tpm_folder = ensure_tpms_for_spm_shrinkage( ...
     log_step55_segmentation_inputs('SPM', ...
         'SPM single-channel segmentation on RESAMP MTsat', ref_mtsat, ref_mtsat);
     run_spm_mtsat_shrinkage_tpms(ref_mtsat, tpm_output_folder);
+    [tpm_output_folder, ~] = clean_tpms_with_synthseg_labels( ...
+        tpm_output_folder, ref_mtsat, brain_path, 'SPM');
 
     if ~has_shrinkage_tpm_classes(tpm_output_folder)
         error('ensure_tpms_for_spm_shrinkage:TpmBuildFailed', ...

@@ -4,8 +4,8 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
     region_value_column = get_region_value_column(params);
-    brain_list =  unique(TableFixative.Brain_Name);
-    colour_list = brewermap(5,'Dark2');
+    brain_list = unique(TableFixative.Brain_Name, 'stable');
+    colour_list = get_brain_plot_colours(brain_list);
 
     fig_handle = figure;
     set(fig_handle,get_default_figure_settings());

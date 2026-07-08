@@ -5,7 +5,7 @@ function run_spm_mtsat_shrinkage_tpms(mtsat_source, tpm_output_folder)
 
     paths = paths_config();
     segmentation_batch = load_and_fix_job_paths( ...
-        {fullfile(paths.job_folder, 'batch_seg_mtsat_shrinkage_job.m')});
+        {fullfile(paths.job_folder, 'get_tpms_from_mtsat_resamp_for_shrinkage_job.m')});
 
     [mtsat_nii, temp_dir] = prepare_mtsat_in_output_folder(mtsat_source, tpm_output_folder);
     if ~isempty(temp_dir)

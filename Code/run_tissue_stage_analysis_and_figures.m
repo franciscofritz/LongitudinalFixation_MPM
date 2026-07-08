@@ -13,13 +13,11 @@ params.region_value_column = region_value_column;
 for brain_data = 1:numel(analysis_folder_paths)
     % Thing used for legend:
     [~,f{brain_data},~] = fileparts(fileparts(analysis_folder_paths{brain_data}));
-    % Find the table (latest wTS by date; legacy UPDATED fallback)
-    table_path = resolve_latest_wts_summary_table(analysis_folder_paths{brain_data});
+    % Load tissue summary (wTS with UPDATED fallback; legacy rV columns -> NaN)
+    [TableTissue, table_path] = load_tissue_summary_table_for_analysis(analysis_folder_paths{brain_data});
     if isempty(table_path)
         error('No TableSummaryMPMs_wTS.mat found in %s.', analysis_folder_paths{brain_data});
     end
-    fprintf('Using table: %s\n', table_path);
-    load(table_path, 'TableTissue');
 
     switch params.stats
         case 'Mean'

@@ -9,12 +9,14 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     t.TileSpacing = "loose";
     t.Padding = "tight";
     t.TileIndexing = "columnmajor";
-    colour_list = brewermap(5,'Dark2');
+    colour_list = [];
+    legend_handles = gobjects(numel(unique(TableFixative.Brain_Name, 'stable')), 1);
 
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
     region_value_column = get_region_value_column(params);
-    brain_list =  unique(TableFixative.Brain_Name);
+    brain_list = unique(TableFixative.Brain_Name, 'stable');
+    colour_list = get_brain_plot_colours(brain_list);
     % The order that table_min has is the following: WM (1-4), 
     % cGM (5-8) and dGM (9-12). In each tissue class, the contrasts are
     % ordered as A, MTsat, R_1 and R_2*. This is the same order, along the
@@ -60,7 +62,10 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
                                 
                 error_time = (mMPM_toPlot-fitted_model_evaluation);
 
-                scatter(ax(3*(mpm_indx-1)+tissue_indx),XData,error_time,50,'o','MarkerFaceColor',colour_list(data_indx,:));
+                scatter_handle = scatter(ax(3*(mpm_indx-1)+tissue_indx),XData,error_time,50,'o','MarkerFaceColor',colour_list(data_indx,:));
+                if tissue_indx == 1 && mpm_indx == 1 && ~isgraphics(legend_handles(data_indx))
+                    legend_handles(data_indx) = scatter_handle;
+                end
                      grid minor; box off; xlim([-0.5,150.5]); xticks(0:25:150); hold on;                
             end
         end
@@ -78,7 +83,8 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     title(ax(2),'Cortex (cGM)','FontSize',20,'FontWeight','bold');
     title(ax(3),'White Matter (WM)','FontSize',20,'FontWeight','bold');
     xlabel(ax(11),'Time [days]','FontSize',20,'FontWeight','bold');
-    leg = legend(brain_list',"Orientation","horizontal");
+    valid_legend_handles = legend_handles(isgraphics(legend_handles));
+    leg = legend(valid_legend_handles, string(brain_list(isgraphics(legend_handles))),"Orientation","horizontal");
     leg.Layout.Tile = 'south';
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos));
@@ -94,10 +100,10 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     t.TileSpacing = "loose";
     t.Padding = "tight";
     t.TileIndexing = "rowmajor";
-    colour_list = brewermap(5,'Dark2');
-
     tissue_name = params.tissue_name;
-    brain_list =  unique(TableFixative.Brain_Name);
+    brain_list = unique(TableFixative.Brain_Name, 'stable');
+    colour_list = get_brain_plot_colours(brain_list);
+    legend_handles = gobjects(numel(brain_list), 1);
     MPM_label = {'R_1';'R_2*';'MTsat';'N_A'};
     metric_label = {'\tau';'RMSE'};
     
@@ -130,7 +136,10 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
             ylabel(ax(metric_indx + 2*(mpm_indx-1)),[metric_label{metric_indx} '(' MPM_label{mpm_indx} ')'],'FontSize',20,'FontWeight','bold');
             
             for brain_indx = 1:size(metric_val,3)
-                scatter(ax(metric_indx + 2*(mpm_indx-1)),1:3,squeeze(metric_val(mpm_indx,:,brain_indx))',100,'o','MarkerFaceColor',colour_list(brain_indx,:));
+                scatter_handle = scatter(ax(metric_indx + 2*(mpm_indx-1)),1:3,squeeze(metric_val(mpm_indx,:,brain_indx))',100,'o','MarkerFaceColor',colour_list(brain_indx,:));
+                if metric_indx == 1 && mpm_indx == 1 && ~isgraphics(legend_handles(brain_indx))
+                    legend_handles(brain_indx) = scatter_handle;
+                end
             end
         end
 
@@ -138,7 +147,8 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
 
     linkaxes([ax(1), ax(3), ax(5), ax(7)],'y');
 
-    leg = legend(["",brain_list'],"Orientation","horizontal");
+    valid_legend_handles = legend_handles(isgraphics(legend_handles));
+    leg = legend(valid_legend_handles, string(brain_list(isgraphics(legend_handles))),"Orientation","horizontal");
     leg.Layout.Tile = 'south';
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos));

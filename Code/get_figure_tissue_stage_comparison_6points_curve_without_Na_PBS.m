@@ -31,7 +31,7 @@ function [meanGroups, sdGroups] = ...
 
     fig_handle = figure;
     set(fig_handle,get_default_figure_settings());
-    plot_pos = [100 100 1650 1350];
+    plot_pos = [100 100 1850 1850];
     set(gcf,'Position',plot_pos);
     t = tiledlayout(3,3);
     t.TileSpacing = "loose";
@@ -174,7 +174,7 @@ function [meanGroups, sdGroups] = ...
     title(ax(2),'Cortex (cGM)','FontSize',titleFontSize,'FontWeight','bold');
     title(ax(3),'White Matter (WM)','FontSize',titleFontSize,'FontWeight','bold');
     leg = legend(ax(3));
-    leg.NumColumns = 3;
+    leg.NumColumns = 4;
     leg.Orientation = 'vertical';
     leg.Layout.Tile = 'south';
     leg.FontSize = fontSize;
@@ -236,8 +236,17 @@ function [pbsVals, xSpreadPlot] = get_all_pbs_values(TablePBS_All, tissue_roi, m
 
     tissue_filter = ismember(TablePBS_All.("ROI"), tissue_roi) & ...
         ismember(TablePBS_All.("MPM-Contrast"), mpm_contrast);
-    pbsVals = TablePBS_All.(region_value_column)(tissue_filter);
-    pbsTimes = TablePBS_All.Time(tissue_filter);
+    subTable = TablePBS_All(tissue_filter, :);
+
+    if isempty(subTable)
+        pbsVals = [];
+        xSpreadPlot = 0.05;
+        return;
+    end
+
+    lastPbsTable = select_last_pbs_row_per_brain(subTable);
+    pbsVals = lastPbsTable.(region_value_column);
+    pbsTimes = lastPbsTable.Time;
     valid = ~isnan(pbsVals);
     pbsVals = pbsVals(valid);
     pbsTimes = pbsTimes(valid);

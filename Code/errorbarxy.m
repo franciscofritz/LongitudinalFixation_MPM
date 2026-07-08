@@ -104,12 +104,18 @@ if length(x)~=length(y)
     error('x and y must have the same number of elements!')
     return
 end
-if iscell(varargin{end}) & length(varargin{end})==3 % search for formatting strings
-    color=varargin{end};
-    varargin(end)=[]; % remove formatting string from optional input structure
+if iscell(varargin{end}) % search for formatting strings
+    if length(varargin{end})==3
+        color=varargin{end};
+        varargin(end)=[]; % remove formatting string from optional input structure
+    elseif length(varargin{end})==1 
+        color=varargin{end};
+        varargin(end)=[]; 
+    end
 else
     color={'b', 'r', 'r'};
 end
+
 if length(varargin)==4 % using errorbarxy(x, y, errx, erry)
     errx=varargin{3};
     erry=varargin{4};
@@ -150,55 +156,61 @@ end
 %% plot data and errorbars
 flagHold=ishold; % record the current status of "HOLD"
 
-if strfind(color{1},'b')
-    h=plot(x,y,'--','Color',ColorRGB_ForPlot(1),'LineWidth',2); % main plot
-    if strfind(color{1},'o')
-        h=plot(x,y,'o--','Color',ColorRGB_ForPlot(1),'LineWidth',2,'MarkerSize',6);
+if isnumeric(color{1})
+    h=plot(x,y,'o--','Color',color{1},'LineWidth',2); % main plot
+    color{2} = color{1};
+    color{3} = color{1};
+else
+    if strfind(color{1},'b')
+        h=plot(x,y,'--','Color',ColorRGB_ForPlot(1),'LineWidth',2); % main plot
+        if strfind(color{1},'o')
+            h=plot(x,y,'o--','Color',ColorRGB_ForPlot(1),'LineWidth',2,'MarkerSize',6);
+        end
+        color{2} = ColorRGB_ForPlot(1);
+        color{3} = ColorRGB_ForPlot(1);
+    elseif strfind(color{1},'y')
+        h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(2),'LineWidth',2);
+        if strfind(color{1},'s')
+            h=plot(x,y,'s--','Color',ColorRGB_ForPlot(2),'LineWidth',2,'MarkerSize',8);
+        end
+        color{2} = ColorRGB_ForPlot(2);
+        color{3} = ColorRGB_ForPlot(2);
+    elseif strfind(color{1},'r')
+        h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(3),'LineWidth',2);
+        if strfind(color{1},'x')
+            h=plot(x,y,'x--','Color',ColorRGB_ForPlot(3),'LineWidth',2,'MarkerSize',8);
+        end
+        color{2} = ColorRGB_ForPlot(3);
+        color{3} = ColorRGB_ForPlot(3);
+    elseif strfind(color{1},'u')
+        h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(4),'LineWidth',2);
+        if strfind(color{1},'x')
+            h=plot(x,y,'x--','Color',ColorRGB_ForPlot(4),'LineWidth',2,'MarkerSize',8);
+        end
+        color{2} = ColorRGB_ForPlot(4);
+        color{3} = ColorRGB_ForPlot(4);  
+    elseif strfind(color{1},'t')
+        h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(5),'LineWidth',2);
+        if strfind(color{1},'x')
+            h=plot(x,y,'x--','Color',ColorRGB_ForPlot(5),'LineWidth',2,'MarkerSize',8);
+        end
+        color{2} = ColorRGB_ForPlot(5);
+        color{3} = ColorRGB_ForPlot(5);  
+    elseif strfind(color{1},'z')
+        h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(6),'LineWidth',2);
+        if strfind(color{1},'x')
+            h=plot(x,y,'x--','Color',ColorRGB_ForPlot(6),'LineWidth',2,'MarkerSize',8);
+        end
+        color{2} = ColorRGB_ForPlot(6);
+        color{3} = ColorRGB_ForPlot(6);  
+    elseif strfind(color{1},'c')
+        h=plot(x,y, 'LineStyle','none','Color',ColorRGB_ForPlot(2),'LineWidth',2);
+        if strfind(color{1},'s')
+            h=plot(x,y,'s','Color',ColorRGB_ForPlot(2),'LineWidth',3,'MarkerSize',6);
+        end
+        color{2} = ColorRGB_ForPlot(2);
+        color{3} = ColorRGB_ForPlot(2);
     end
-    color{2} = ColorRGB_ForPlot(1);
-    color{3} = ColorRGB_ForPlot(1);
-elseif strfind(color{1},'y')
-    h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(2),'LineWidth',2);
-    if strfind(color{1},'s')
-        h=plot(x,y,'s--','Color',ColorRGB_ForPlot(2),'LineWidth',2,'MarkerSize',8);
-    end
-    color{2} = ColorRGB_ForPlot(2);
-    color{3} = ColorRGB_ForPlot(2);
-elseif strfind(color{1},'r')
-    h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(3),'LineWidth',2);
-    if strfind(color{1},'x')
-        h=plot(x,y,'x--','Color',ColorRGB_ForPlot(3),'LineWidth',2,'MarkerSize',8);
-    end
-    color{2} = ColorRGB_ForPlot(3);
-    color{3} = ColorRGB_ForPlot(3);
-elseif strfind(color{1},'u')
-    h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(4),'LineWidth',2);
-    if strfind(color{1},'x')
-        h=plot(x,y,'x--','Color',ColorRGB_ForPlot(4),'LineWidth',2,'MarkerSize',8);
-    end
-    color{2} = ColorRGB_ForPlot(4);
-    color{3} = ColorRGB_ForPlot(4);  
-elseif strfind(color{1},'t')
-    h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(5),'LineWidth',2);
-    if strfind(color{1},'x')
-        h=plot(x,y,'x--','Color',ColorRGB_ForPlot(5),'LineWidth',2,'MarkerSize',8);
-    end
-    color{2} = ColorRGB_ForPlot(5);
-    color{3} = ColorRGB_ForPlot(5);  
-elseif strfind(color{1},'z')
-    h=plot(x,y, 'LineStyle','--','Color',ColorRGB_ForPlot(6),'LineWidth',2);
-    if strfind(color{1},'x')
-        h=plot(x,y,'x--','Color',ColorRGB_ForPlot(6),'LineWidth',2,'MarkerSize',8);
-    end
-    color{2} = ColorRGB_ForPlot(6);
-    color{3} = ColorRGB_ForPlot(6);  
-elseif strfind(color{1},'c')
-    h=plot(x,y, 'LineStyle','none','Color',ColorRGB_ForPlot(2),'LineWidth',2);
-    if strfind(color{1},'s')
-        h=plot(x,y,'s','Color',ColorRGB_ForPlot(2),'LineWidth',3,'MarkerSize',6);
-    end
-    color{2} = ColorRGB_ForPlot(2);
-    color{3} = ColorRGB_ForPlot(2);
 end
     
 allh=nan(length(x), 6); % all errorbar handles

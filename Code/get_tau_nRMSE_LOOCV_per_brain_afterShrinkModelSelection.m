@@ -1,6 +1,6 @@
 function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain_afterShrinkModelSelection(TableFixative,TableFittingResults,FittedModels,table_min,params)
 
-    brain_list =  unique(TableFixative.Brain_Name);
+    brain_list = unique(TableFixative.Brain_Name, 'stable');
 
     for tissue_indx = 1:3
        p_indx = 4 - tissue_indx;
@@ -30,10 +30,11 @@ function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain
     t.TileSpacing = "loose";
     t.Padding = "tight";
     t.TileIndexing = "columnmajor";
-    colour_list = brewermap(5,'Dark2');
+    colour_list = get_brain_plot_colours(brain_list);
+    legend_handles = gobjects(numel(brain_list), 1);
 
     tissue_name = params.tissue_name;
-    brain_list =  unique(TableFixative.Brain_Name);
+    brain_list = unique(TableFixative.Brain_Name, 'stable');
     metric_label = {'\tau';'RMSE'};
     
     for tissue_indx = 1:3
@@ -63,11 +64,15 @@ function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain
         ylabel(ax(metric_indx),[metric_label{metric_indx} '(rVol)'],'FontSize',20,'FontWeight','bold');
             
         for brain_indx = 1:size(metric_val,2)
-            scatter(ax(metric_indx),1:3,squeeze(metric_val(:,brain_indx))',100,'o','MarkerFaceColor',colour_list(brain_indx,:));
+            scatter_handle = scatter(ax(metric_indx),1:3,squeeze(metric_val(:,brain_indx))',100,'o','MarkerFaceColor',colour_list(brain_indx,:));
+            if metric_indx == 1 && ~isgraphics(legend_handles(brain_indx))
+                legend_handles(brain_indx) = scatter_handle;
+            end
         end
     end
 
-    leg = legend(["",brain_list'],"Orientation","horizontal");
+    valid_legend_handles = legend_handles(isgraphics(legend_handles));
+    leg = legend(valid_legend_handles, string(brain_list(isgraphics(legend_handles))),"Orientation","horizontal");
     leg.Layout.Tile = 'south';
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos));

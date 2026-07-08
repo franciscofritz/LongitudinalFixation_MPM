@@ -25,7 +25,7 @@ end
 %               fullfile(pwd,'Brain5'), fullfile(pwd,'Brain6')};
 %corr_all_90 = voxelwise_corr_PFA_first_vs_day90(brain_list);
 
-update_spm_relative_volume_tables(analyzed_data_folders);
+%update_spm_relative_volume_tables(analyzed_data_folders);
 
 run_results_response = input('Run the figures/rest of analysis? [y]: ','s');
 
@@ -45,6 +45,7 @@ if should_run_step(run_results_response)
        Fitted_Params = run_tissue_stage_analysis_and_figures(analyzed_data_folders, analysis_options);
        save(fitted_params_path,"Fitted_Params");
     else
+       warning('Loading existing fitted parameters from %s. Figure analysis will not be rerun.', fitted_params_path);
        load(fitted_params_path);
     end
 
@@ -71,19 +72,6 @@ function preprocessing_options = build_preprocessing_options()
     preprocessing_options.analyse_only = [];
     preprocessing_options.tissue_class_analysis_only = 1;
     preprocessing_options.sub_space_analysis = 0;
-end
-
-function update_spm_relative_volume_tables(analyzed_data_folders)
-% Deprecated: Step 6 now writes rV_SPM/rV_ANTs directly into *_wTS.mat tables.
-    for brain_index = 1:numel(analyzed_data_folders)
-        analysis_folder = analyzed_data_folders{brain_index};
-        table_path = resolve_latest_wts_summary_table(analysis_folder);
-        if isempty(table_path)
-            continue;
-        end
-        fprintf(['Skipping legacy rV merge for %s; table already at %s\n'], ...
-            fileparts(analysis_folder), table_path);
-    end
 end
 
 function analysis_options = build_tissue_stage_analysis_options(analyzed_data_folders)

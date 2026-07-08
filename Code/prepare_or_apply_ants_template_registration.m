@@ -112,26 +112,8 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         end
         fclose(fid);
 
-        repair_script = fullfile(fileparts(mfilename('fullpath')), 'repair_orthonomal_sform.sh');
-        if exist(repair_script, 'file')
-            disp('. Repairing non-orthonormal sform headers in ANTs input_list.txt when needed...');
-            cmd_repair = build_header_repair_cmd(repair_script, list_path);
-            [st_repair, msg_repair] = system(cmd_repair);
-            if st_repair ~= 0
-                warning('prepare_or_apply_ants_template_registration:HeaderRepairFailed', ...
-                    'Header repair failed for %s: %s', list_path, msg_repair);
-            else
-                fid = fopen(list_path, 'r');
-                repaired_items = textscan(fid, '%s', 'Delimiter', '\n');
-                fclose(fid);
-                if ~isempty(repaired_items) && numel(repaired_items{1}) == size(items, 1)
-                    items(:, 2) = repaired_items{1};
-                end
-            end
-        else
-            warning('prepare_or_apply_ants_template_registration:MissingHeaderRepairScript', ...
-                'Header repair script not found: %s', repair_script);
-        end
+        disp('. Repairing non-orthonormal sform headers in ANTs input_list.txt when needed...');
+        items(:, 2) = repair_nifti_sform_paths(items(:, 2), list_path);
 
         % -------------------------------------------------------------------------
         % BASH TO RUN (externally; from CoBrALab optimized_antsMultivariateTemplateConstruction):
@@ -180,7 +162,6 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         error('prepare_or_apply_ants_template_registration: params.output_folder (TissueReg path) is required.');
     end
 
-    repair_script = fullfile(fileparts(mfilename('fullpath')), 'repair_orthonomal_sform.sh');
     opt_mtsat_paths = get_optimized_mtsat_inputs(output_path_prep);
     genericTransf_files = dir(fullfile(output_path_prep, 'anLR_input*-0GenericAffine.mat'));
     warpFwd_files = dir(fullfile(output_path_prep, 'anLR_input*-1Warp.nii*'));
@@ -225,19 +206,25 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         end
 
         if is_reference_tp
-            [aff, wrp] = find_reference_forward_transforms( ...
-                output_path_prep, opt_mtsat, genericTransf_files, warpFwd_files);
+            % Identity reslice onto ref_image (in-situ / Brain5 reference grid).
+            % Do not compose insitu_to_template forward+inverse on native ThresholdMPM.
+            apply_transform_args = {};
         else
             [aff, wrp] = find_timepoint_transforms(opt_mtsat, genericTransf_files, warpFwd_files);
-        end
-        if isempty(aff) || isempty(wrp)
-            warning('No ANTs transforms for %s, skipping.', tp_name);
-            rmdir(out_dir, 's');
-            continue;
+            if isempty(aff) || isempty(wrp)
+                warning('No ANTs transforms for %s, skipping.', tp_name);
+                rmdir(out_dir, 's');
+                continue;
+            end
+            apply_transform_args = [ref_transform_args, {wrp}, {aff}];
         end
 
-        mtsat_header_repaired = (~isempty(opt_mtsat) && contains(opt_mtsat, '_headerRepaired')) || ...
-            contains(aff, '_headerRepaired') || contains(wrp, '_headerRepaired');
+        if is_reference_tp
+            mtsat_header_repaired = ~isempty(opt_mtsat) && contains(opt_mtsat, '_headerRepaired');
+        else
+            mtsat_header_repaired = (~isempty(opt_mtsat) && contains(opt_mtsat, '_headerRepaired')) || ...
+                contains(aff, '_headerRepaired') || contains(wrp, '_headerRepaired');
+        end
         temp_files = {};
         repair_list = {};
         prepared_inputs = repmat(struct('path', '', 'name', ''), numel(input_files), 1);
@@ -262,7 +249,7 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
         end
 
         if ~isempty(repair_list)
-            repaired_paths = repair_temp_inputs(repair_list, output_path_prep, repair_script);
+            repaired_paths = repair_nifti_sform_paths(repair_list);
             for m = 1:numel(prepared_inputs)
                 idx_repaired = find(strcmp(repair_list, prepared_inputs(m).path), 1);
                 if ~isempty(idx_repaired)
@@ -277,10 +264,16 @@ function prepare_or_apply_ants_template_registration(folder_list, output_path_pr
             out_name = ['anLR_' prepared_inputs(m).name];
             out_path = fullfile(out_dir, out_name);
 
-            cmd = build_ants_apply_cmd(ref_image, interp, [ref_transform_args, {wrp}, {aff}], inp, out_path);
+            cmd = build_ants_apply_cmd(ref_image, interp, apply_transform_args, inp, out_path);
             [st, msg] = system(cmd);
             if st ~= 0
                 warning('antsApplyTransforms failed for %s: %s', prepared_inputs(m).name, msg);
+                continue;
+            end
+            if exist(out_path, 'file') && ~nifti_volumes_share_grid(out_path, ref_image)
+                warning('prepare_or_apply_ants_template_registration:GridMismatch', ...
+                    'Output grid mismatch for %s (%s vs reference %s).', ...
+                    prepared_inputs(m).name, out_path, ref_image);
             end
         end
 
@@ -400,56 +393,11 @@ function ref_image = find_insitu_reference_image(brain_path, insitu_dir)
     end
 end
 
-function repaired_paths = repair_temp_inputs(input_paths, output_path_prep, repair_script)
-    repaired_paths = input_paths;
-    if ~exist(repair_script, 'file')
-        warning('prepare_or_apply_ants_template_registration:MissingHeaderRepairScript', ...
-            'Header repair script not found: %s', repair_script);
-        return;
-    end
-    list_path = fullfile(output_path_prep, ['tmp_apply_repair_' datestr(now, 'yyyymmdd_HHMMSSFFF') '.txt']);
-    fid = fopen(list_path, 'w');
-    for k = 1:numel(input_paths)
-        fprintf(fid, '%s\n', input_paths{k});
-    end
-    fclose(fid);
-
-    cmd = build_header_repair_cmd(repair_script, list_path);
-    [st, msg] = system(cmd);
-    if st ~= 0
-        warning('prepare_or_apply_ants_template_registration:HeaderRepairFailed', ...
-            'Header repair failed for temporary inputs: %s', msg);
-        cleanup_temp_lists(list_path);
-        return;
-    end
-
-    fid = fopen(list_path, 'r');
-    repaired = textscan(fid, '%s', 'Delimiter', '\n');
-    fclose(fid);
-    if ~isempty(repaired) && numel(repaired{1}) == numel(input_paths)
-        repaired_paths = repaired{1};
-    end
-    cleanup_temp_lists(list_path);
-end
-
-function cmd = build_header_repair_cmd(repair_script, list_path)
-    % Strip CR characters so the bash script runs on Linux even after Windows checkout.
-    cmd = sprintf('tr -d ''\\r'' < "%s" | bash -s -- "%s"', repair_script, list_path);
-end
-
 function cleanup_temp_files(paths)
     for k = 1:numel(paths)
         if exist(paths{k}, 'file')
             delete(paths{k});
         end
-    end
-end
-
-function cleanup_temp_lists(list_path)
-    [folder, name, ext] = fileparts(list_path);
-    files = dir(fullfile(folder, [name ext '*']));
-    for k = 1:numel(files)
-        delete(fullfile(files(k).folder, files(k).name));
     end
 end
 

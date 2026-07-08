@@ -39,7 +39,7 @@ function [meanGroups, sdGroups] = ...
 
     fig_handle = figure;
     set(fig_handle, get_default_figure_settings());
-    plot_pos = [100 100 1650 550];
+    plot_pos = [100 100 1650 750];
     set(gcf, 'Position', plot_pos);
     t = tiledlayout(1, 3);
     t.TileSpacing = "loose";
@@ -84,8 +84,8 @@ function [meanGroups, sdGroups] = ...
         mGroup2(tissue_indx, :) = meanCurve([day30Idx, day90Idx]);
         sdGroup2(tissue_indx, :) = stdCurve([day30Idx, day90Idx]);
 
-        mLastPFA(1, tissue_indx) = mean(LastPFA_rVvalues);
-        sdLastPFA(1, tissue_indx) = std(LastPFA_rVvalues);
+        mLastPFA(tissue_indx, 1) = mean(LastPFA_rVvalues);
+        sdLastPFA(tissue_indx, 1) = std(LastPFA_rVvalues);
 
         nGroup1 = [4, 4];
         nGroup2 = [4, 4];
@@ -150,7 +150,7 @@ function [meanGroups, sdGroups] = ...
         y_range = yl(2) - yl(1);
         y_top = max(yl(2), row_anno_ymax + 0.03 * y_range);
         ylim(ax_plot, [yl(1), y_top]);
-        if ax_indx == 2
+        if ax_indx == 3
             ax_plot_ylim = ylim(ax_plot);
             text(ax_plot, 2.75, ax_plot_ylim(1) - 0.01, 'Fixation', ...
                 'FontSize', fontSize, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
@@ -186,8 +186,17 @@ function [pbsVals, xSpreadPlot] = get_all_pbs_rV_values(TablePBS_All, tissue_roi
 
     tissue_filter = ismember(TablePBS_All.("ROI"), tissue_roi) & ...
         ismember(TablePBS_All.("MPM-Contrast"), mpm_contrast);
-    pbsVals = TablePBS_All.rV_SPM(tissue_filter);
-    pbsTimes = TablePBS_All.Time(tissue_filter);
+    subTable = TablePBS_All(tissue_filter, :);
+
+    if isempty(subTable)
+        pbsVals = [];
+        xSpreadPlot = 0.05;
+        return;
+    end
+
+    lastPbsTable = select_last_pbs_row_per_brain(subTable);
+    pbsVals = lastPbsTable.rV_SPM;
+    pbsTimes = lastPbsTable.Time;
     valid = pbsVals ~= 0 & ~isnan(pbsVals);
     pbsVals = pbsVals(valid);
     pbsTimes = pbsTimes(valid);

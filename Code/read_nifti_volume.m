@@ -7,5 +7,10 @@ function vol = read_nifti_volume(file_path)
     end
 
     info = niftiinfo(file_path);
-    vol = info.MultiplicativeScaling * (double(niftiread(info)) + info.AdditiveOffset);
+    
+    if info.MultiplicativeScaling == 0
+        vol = (double(niftiread(info)) + info.AdditiveOffset);
+    else
+        vol = info.MultiplicativeScaling * (double(niftiread(info)) + info.AdditiveOffset);
+    end
 end

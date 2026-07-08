@@ -7,10 +7,6 @@ dates_to_remove = get_dates_to_remove(string(params.brain_name));
 % Load SPM defaults
 spm('defaults', 'FMRI');
 
-autoalign_batch = load_and_fix_job_paths(params.autoalign_job);
-resample_batch = load_and_fix_job_paths(params.resampling_job);
-segmentation_batch = load_and_fix_job_paths(params.segmentation_job);
-
 for indx_folder = 1:numel(folder_list)
     if any(strcmp(dates_to_remove{1},params.timepoint_name{indx_folder}))
         continue;
@@ -207,7 +203,7 @@ for indx_folder = 1:numel(folder_list)
             fprintf('    %s\n', inputs{5,1}{ri});
         end
         
-        spm_jobman('run', autoalign_batch, inputs{:});
+        spm_jobman('run', params.autoalign_job, inputs{:});
         
         % Wait a moment for SPM to finish writing files
         pause(1.0);  % Increased wait time
@@ -418,7 +414,7 @@ for indx_folder = 1:numel(folder_list)
         
         inputs = cell(1,1);
         inputs{1,1} = {mtsat_masked_resampled};
-        jobs = resample_batch;
+        jobs = params.resampling_job;
 
         if (strcmp(params.brain_name,'Brain5') && indx_folder == 1) || ...
             (~strcmp(params.brain_name,'Brain5') && indx_folder == 2)
@@ -453,7 +449,7 @@ for indx_folder = 1:numel(folder_list)
             end
             
             inputs{1,2} = {bc_a_file};
-            jobs = {resample_batch, resample_batch};
+            jobs = repmat(params.resampling_job, 1, 2);
         end
 
         spm_jobman('run', jobs, inputs{:});
@@ -490,26 +486,26 @@ for indx_folder = 1:numel(folder_list)
             inputs{1,1} = {a_map_path};
             inputs{2,1} = {resampled_Amap.folder};
     
-            % Look for resampled MTsat (.nii or .nii.gz - decompress if needed)
-            aligned_MTsat_nii = dir(fullfile(folder_list_out{indx_folder},'**',...
-                                         'r*MTsat*RESAMP.nii'));
-            aligned_MTsat_gz = dir(fullfile(folder_list_out{indx_folder},'**',...
-                                         'r*MTsat*RESAMP.nii.gz'));
-            aligned_MTsat = [aligned_MTsat_nii; aligned_MTsat_gz];
-            
-            if isempty(aligned_MTsat)
-                error('No resampled MTsat file found for segmentation in %s. Expected pattern: r*MTsat*RESAMP.nii', ...
-                      folder_list_out{indx_folder});
+            [~, mtsat_path] = find_longreg_resampled_mtsat(folder_list_out{indx_folder});
+            if isempty(mtsat_path)
+                resamp_dir = fullfile(folder_list_out{indx_folder}, 'derivatives', 'RESAMP');
+                extra = '';
+                if exist(resamp_dir, 'dir')
+                    listing = dir(fullfile(resamp_dir, '*'));
+                    listing = listing(~[listing.isdir]);
+                    if ~isempty(listing)
+                        extra = sprintf(' Files in derivatives/RESAMP: %s.', ...
+                            strjoin({listing.name}, ', '));
+                    end
+                end
+                error(['No resampled MTsat file found for segmentation in %s. ' ...
+                    'Expected cleaned*MTsat*RESAMP* under derivatives/RESAMP (reference MTsat has no r prefix).%s'], ...
+                    folder_list_out{indx_folder}, extra);
             end
-            
-            % Use first match and decompress if needed
-            mtsat_path = fullfile(aligned_MTsat(1).folder, aligned_MTsat(1).name);
             if endsWith(mtsat_path, '.gz')
                 gunzip(mtsat_path);
-                % Update path to point to decompressed .nii file
                 mtsat_path = erase(mtsat_path, '.gz');
             end
-            
             if ~exist(mtsat_path, 'file')
                 error('Resampled MTsat file not found: %s', mtsat_path);
             end
@@ -517,7 +513,7 @@ for indx_folder = 1:numel(folder_list)
                 error('Resampled MTsat file must be .nii (not .nii.gz): %s', mtsat_path);
             end
             inputs{3,1} = {mtsat_path};
-            spm_jobman('run', segmentation_batch, inputs{:});
+            spm_jobman('run', params.segmentation_job, inputs{:});
 
             resampled_segments = dir(fullfile(folder_list_out{indx_folder},'**','c*nii'));
             arrayfun(@(f) gzip(fullfile(f.folder, f.name)), resampled_segments);

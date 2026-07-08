@@ -16,8 +16,8 @@ t.TileSpacing = "loose";
 t.Padding = "tight";
 t.TileIndexing = "rowmajor";
 
-list_brains = unique(T.Brain_Name);
-colour_list = brewermap(numel(list_brains),'Dark2');
+list_brains = unique(T.Brain_Name, 'stable');
+colour_list = get_brain_plot_colours(list_brains);
 
 for i = 1:numel(params.MPM_name)
     ax(i) = nexttile(t);
