@@ -19,9 +19,11 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
             Parameter_for_table)];
     end
 
-    pbs_brains = unique(TablePBS_All.Brain_Name, 'stable');
-    pfa_brains = unique(TableLastPFAMeasured.Brain_Name, 'stable');
-    brain_list = intersect(pfa_brains, pbs_brains, 'stable');
+    available_brains = intersect( ...
+        unique(TableLastPFAMeasured.Brain_Name, 'stable'), ...
+        unique(TablePBS_All.Brain_Name, 'stable'), ...
+        'stable');
+    brain_list = get_canonical_brain_list(available_brains);
 
     fontSize = 24;
     titleFontSize = 26;
@@ -82,13 +84,15 @@ function get_figure_zoom_in_lastPFA_PBS_comparison(TableMediumComparison, TableP
                 y_values = [y_pfa; y_pbs(:)];
                 y_sd = [y_pfa_sd; y_pbs_sd(:)];
                 trace_color = colour_list(brain_indx, :);
-                errorbar(ax_plot, x_values, y_values, y_sd, '-o', ...
+                trace_handle = errorbar(ax_plot, x_values, y_values, y_sd, '-o', ...
                     'LineWidth', layout.lineWidthTrace, ...
                     'MarkerSize', 8, ...
-                    'Color', trace_color, ...
                     'DisplayName', brain_name);
+                trace_handle.Color = trace_color;
+                trace_handle.MarkerFaceColor = trace_color;
+                trace_handle.MarkerEdgeColor = trace_color;
                 if ax_idx == 1 && ~isgraphics(legend_handles(brain_indx))
-                    legend_handles(brain_indx) = ax_plot.Children(1);
+                    legend_handles(brain_indx) = trace_handle;
                 end
                 hold(ax_plot, 'on');
             end

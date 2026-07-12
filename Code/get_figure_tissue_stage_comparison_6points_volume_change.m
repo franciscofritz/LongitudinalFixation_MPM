@@ -109,20 +109,15 @@ function [meanGroups, sdGroups] = ...
 
         group_comparison{1} = [transformedTimePoints(firstFixIdx), 2.5];
 
-        dayLabels = 0:15:90;
+        dayLabels = [0, 30, 60, 90];
         xPositions = transformedTimePoints(1) + (dayLabels / 90) * (4 - transformedTimePoints(1));
         xPositions = [xPositions, 4.5, 5];
-        xlim([0.5, 5.5]);
+        xlim([1.55, 5.5]);
         xticks(xPositions);
+        xticklabels({'0', '30', '60', '90', '(96-609)', 'PBS'});
+        xtickangle(45);
         grid minor;
         box off;
-
-        if tissue_indx == 3
-            xticklabels({'0', '15', '30', '45', '60', '75', '90', '(96-609)', 'Hydration'});
-            xtickangle(45);
-        else
-            xticklabels({[]});
-        end
 
         plot_ctx = struct( ...
             'lastPFA_mean', mean(LastPFA_rVvalues, 'omitnan'), ...
@@ -152,7 +147,7 @@ function [meanGroups, sdGroups] = ...
         ylim(ax_plot, [yl(1), y_top]);
         if ax_indx == 3
             ax_plot_ylim = ylim(ax_plot);
-            text(ax_plot, 2.75, ax_plot_ylim(1) - 0.01, 'Fixation', ...
+            text(ax_plot, 2.75, ax_plot_ylim(1) - 0.01, 'PFA', ...
                 'FontSize', fontSize, 'FontWeight', 'bold', 'HorizontalAlignment', 'center');
         end
     end
@@ -163,6 +158,7 @@ function [meanGroups, sdGroups] = ...
     title(ax(3), 'White Matter (WM)', 'FontSize', titleFontSize, 'FontWeight', 'bold');
     leg = legend(ax(3));
     leg.Orientation = 'horizontal';
+    leg.NumColumns = 2;
     leg.Layout.Tile = 'south';
     leg.FontSize = fontSize;
     set(findobj(gcf, 'type', 'axes'), 'FontSize', fontSize, 'FontWeight', 'bold');

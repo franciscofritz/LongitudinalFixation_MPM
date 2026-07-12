@@ -94,7 +94,7 @@ for indx_folders = 1:numel(input_folder_list)
                 
         Th_Map_anLR = double(squeeze((commonTissueClasses > threshold_value) .* squeeze(anLR_LocalBubbleMask(:,indx_folders))));
         Th_Map_anLR_count = squeeze(sum(Th_Map_anLR,1))';
-        Th_Map_anLR(Th_Map_anLR(:,:) == 0) = NaN;
+        Th_Map_anLR(Th_Map_anLR(:,:) <= 0) = NaN;
 
         tissue_class_list = ListName_ForTable_TS(:);
             

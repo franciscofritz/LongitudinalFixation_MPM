@@ -26,7 +26,12 @@ function [anLR_masks, BrainMask, ref_mpm] = load_TPMs_for_analysis(input_folder_
     anLR_masks = [];
     for c = 1:4
         info = niftiinfo(tc_files{c});
-        vol = info.MultiplicativeScaling * (double(niftiread(info)) + info.AdditiveOffset);
+        if info.MultiplicativeScaling == 0
+            vol = double(niftiread(info)) + info.AdditiveOffset;
+        else
+            vol = info.MultiplicativeScaling * (double(niftiread(info)) + info.AdditiveOffset);
+        end
+
         if ~isempty(ref_mpm)
             if ~nifti_volumes_share_grid(tc_files{c}, ref_mpm)
                 tmp_out = fullfile(timepoint_folder, sprintf('_tmp_tc_reslice_%d.nii', c));

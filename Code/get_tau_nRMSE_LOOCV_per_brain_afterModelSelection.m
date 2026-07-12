@@ -9,14 +9,13 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     t.TileSpacing = "loose";
     t.Padding = "tight";
     t.TileIndexing = "columnmajor";
-    colour_list = [];
-    legend_handles = gobjects(numel(unique(TableFixative.Brain_Name, 'stable')), 1);
 
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
     region_value_column = get_region_value_column(params);
-    brain_list = unique(TableFixative.Brain_Name, 'stable');
+    brain_list = get_canonical_brain_list(unique(TableFixative.Brain_Name, 'stable'));
     colour_list = get_brain_plot_colours(brain_list);
+    legend_handles = gobjects(numel(brain_list), 1);
     % The order that table_min has is the following: WM (1-4), 
     % cGM (5-8) and dGM (9-12). In each tissue class, the contrasts are
     % ordered as A, MTsat, R_1 and R_2*. This is the same order, along the
@@ -62,7 +61,8 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
                                 
                 error_time = (mMPM_toPlot-fitted_model_evaluation);
 
-                scatter_handle = scatter(ax(3*(mpm_indx-1)+tissue_indx),XData,error_time,50,'o','MarkerFaceColor',colour_list(data_indx,:));
+                scatter_handle = scatter(ax(3*(mpm_indx-1)+tissue_indx),XData,error_time, ...
+                    50,'o','filled','Color',colour_list(data_indx,:));
                 if tissue_indx == 1 && mpm_indx == 1 && ~isgraphics(legend_handles(data_indx))
                     legend_handles(data_indx) = scatter_handle;
                 end
@@ -89,6 +89,7 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos));
     exportgraphics(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_ErrorDataModel_FixationModelling.png']),'Resolution',300);
+    print(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_ErrorDataModel_FixationModelling.svg']),'-dsvg');
 
     %% second figure, <RMSE> & <tau>
 
@@ -101,7 +102,7 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     t.Padding = "tight";
     t.TileIndexing = "rowmajor";
     tissue_name = params.tissue_name;
-    brain_list = unique(TableFixative.Brain_Name, 'stable');
+    brain_list = get_canonical_brain_list(unique(TableFixative.Brain_Name, 'stable'));
     colour_list = get_brain_plot_colours(brain_list);
     legend_handles = gobjects(numel(brain_list), 1);
     MPM_label = {'R_1';'R_2*';'MTsat';'N_A'};
@@ -116,8 +117,10 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
                     label_plot(tissue_indx) = string(tissue_name(tissue_indx)) + "\newlineMono-";
                 case "DES_M2_model"
                     label_plot(tissue_indx) = string(tissue_name(tissue_indx)) + "\newlineBi-";
+                case "NULL_M3_model"
+                    label_plot(tissue_indx) = string(tissue_name(tissue_indx)) + "\newlineNull-";
                 case "IY_model"
-                    label_plot(tissue_indx) = string(tissue_name(tissue_indx)) + "\newlineIY-";                   
+                    label_plot(tissue_indx) = string(tissue_name(tissue_indx)) + "\newlineIY-";
             end
         end
 
@@ -136,7 +139,8 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
             ylabel(ax(metric_indx + 2*(mpm_indx-1)),[metric_label{metric_indx} '(' MPM_label{mpm_indx} ')'],'FontSize',20,'FontWeight','bold');
             
             for brain_indx = 1:size(metric_val,3)
-                scatter_handle = scatter(ax(metric_indx + 2*(mpm_indx-1)),1:3,squeeze(metric_val(mpm_indx,:,brain_indx))',100,'o','MarkerFaceColor',colour_list(brain_indx,:));
+                scatter_handle = scatter(ax(metric_indx + 2*(mpm_indx-1)),1:3,squeeze(metric_val(mpm_indx,:,brain_indx))', ...
+                    100,'o','filled','Color',colour_list(brain_indx,:));
                 if metric_indx == 1 && mpm_indx == 1 && ~isgraphics(legend_handles(brain_indx))
                     legend_handles(brain_indx) = scatter_handle;
                 end
@@ -153,4 +157,5 @@ function [RMSE_per_brain,corr_val] = get_tau_nRMSE_LOOCV_per_brain_afterModelSel
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos));
     exportgraphics(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_nRMSE_AfterModelSelection_FixationModelling.png']),'Resolution',300);
+    print(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_nRMSE_AfterModelSelection_FixationModelling.svg']),'-dsvg');
 end
