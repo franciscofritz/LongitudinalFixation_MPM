@@ -3,8 +3,9 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
 
     tissue_name = params.tissue_name;
     MPM_name = params.MPM_name;
-    brain_list =  unique(TableFixative.Brain_Name);
-    colour_list = brewermap(5,'Dark2');
+    region_value_column = get_region_value_column(params);
+    brain_list = get_canonical_brain_list(unique(TableFixative.Brain_Name, 'stable'));
+    colour_list = get_brain_plot_colours(brain_list);
 
     fig_handle = figure;
     set(fig_handle,get_default_figure_settings());
@@ -22,10 +23,10 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
                                          ismember(TableFixative.("ROI"),tissue_name(tissue_indx)),:);
             for data_indx = 1:numel(brain_list)
                 XData = unique(ReducedTable.Time(ismember(ReducedTable.Brain_Name,brain_list(data_indx))));
-                mMPM_toPlot = ReducedTable.Median_Region(ismember(ReducedTable.Brain_Name,brain_list(data_indx)));
+                mMPM_toPlot = ReducedTable.(region_value_column)(ismember(ReducedTable.Brain_Name,brain_list(data_indx)));
 
                 if mpm_indx == 4
-                    CSF_vals = TableFixative.Median_Region(ismember(TableFixative.("MPM-Contrast"),MPM_name(mpm_indx)) & ...
+                    CSF_vals = TableFixative.(region_value_column)(ismember(TableFixative.("MPM-Contrast"),MPM_name(mpm_indx)) & ...
                                                            ismember(TableFixative.("ROI"),'CSF') & ...
                                                            ismember(TableFixative.Brain_Name,brain_list(data_indx)));
                     mMPM_toPlot = mMPM_toPlot./CSF_vals;
@@ -69,19 +70,20 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
 
         PreferredModel_sorted{indx_row,indx_col} = FittedModels{PrefModelIndex,PlotIndex};
         
-        fplot(ax(plot_indx),FittedModels{PrefModelIndex,PlotIndex},[0,150],'k','LineWidth',2); grid minor; box off; hold on;
+        plot_preferred_model_curve(ax(plot_indx), FittedModels{PrefModelIndex,PlotIndex});
+        grid minor; box off; hold on;
     end
 
-    % Labels and details
+    %Labels and details
     for fig_indx = 1:4
         linkaxes([ax(1+3*(fig_indx-1)) ax(2+3*(fig_indx-1)) ax(3+3*(fig_indx-1))],'y');
-        
+
         YtextMax = logical(fig_indx == 1)*4.5 + logical(fig_indx == 2)*42.5 ...
                         + logical(fig_indx == 3)*2.3 + logical(fig_indx == 4)*1;
-        
+
         YMax = logical(fig_indx == 1)*4.55 + logical(fig_indx == 2)*43 ...
                + logical(fig_indx == 3)*2.35 + logical(fig_indx == 4)*1.02;
-        
+
         for ax_indx = 1:3
             ax_plot = ax(ax_indx+3*(fig_indx-1));
             ax_plot_ylim = ylim(ax_plot);
@@ -93,11 +95,13 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
             else
                 not_important_indicator = '';
             end
-            
+
             if strcmp(preferred_model{ax_indx + 3*(fig_indx-1)},"SES_M1_model")
                 model_str = ['Mono-exponential' not_important_indicator];
             elseif strcmp(preferred_model{ax_indx + 3*(fig_indx-1)},"DES_M2_model")
                 model_str = ['Bi-exponential' not_important_indicator];
+            elseif strcmp(preferred_model{ax_indx + 3*(fig_indx-1)},"NULL_M3_model")
+                model_str = ['Null model' not_important_indicator];
             else
                 model_str = ['Inverse Yong-Hing' not_important_indicator];
             end
@@ -114,11 +118,20 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
     title(ax(2),'Cortex (cGM)','FontSize',20,'FontWeight','bold');
     title(ax(3),'White Matter (WM)','FontSize',20,'FontWeight','bold');
     xlabel(ax(11),'Time [days]','FontSize',20,'FontWeight','bold');
-    leg = legend([brain_list','Pref. Saturation model'],...
+    leg = legend([brain_list, "Pref. Saturation model"], ...
                   "Orientation","horizontal");
     leg.Layout.Tile = 'south';
     set(findobj(gcf,'type','axes'), 'FontSize', 20, 'FontWeight', 'bold');
     set(findobj(gcf,'Position',plot_pos));
     exportgraphics(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_FixationModelling.png']),'Resolution',300);
+    print(gcf,fullfile(params.output_results,[datestr(today,'yymmdd') '_FixationModelling.svg']),'-dsvg');
+
+end
+
+function plot_preferred_model_curve(ax_plot, model_fun)
+
+    x_plot = linspace(0, 150, 500);
+    y_plot = arrayfun(model_fun, x_plot);
+    plot(ax_plot, x_plot, y_plot, 'k', 'LineWidth', 2);
 
 end

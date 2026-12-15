@@ -30,7 +30,11 @@ if params.onlyfolder
     Full_FolderName = fullfile({reduced_pthout.folder}',{reduced_pthout.name}');
 
     if params.GetSubfolder_List
-        indx_nii_folder = find(contains(Full_FolderName,params.FolderName));
+        indx_nii_folder = find(contains(Full_FolderName,params.FolderName), 1, 'last');
+        if isempty(indx_nii_folder)
+            PathSubFolderList = {};
+            return;
+        end
         SubFolderList = dir(Full_FolderName{indx_nii_folder});
         SubFolderList = SubFolderList(cellfun(@(x) x, {SubFolderList.isdir}));
         reduced_SubFolderList = SubFolderList(cellfun(@(x) (~strcmp('.',x) & ~strcmp('..',x)), {SubFolderList.name}));

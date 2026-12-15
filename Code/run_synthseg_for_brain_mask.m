@@ -19,6 +19,8 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
 %           .dilation_radius - Dilation radius for gap filling (default: 4)
 %           .intensity_range_expansion - Intensity range expansion factor (default: 0.2)
 %           .verbose - Verbose output (default: false)
+%           .ants_apply_cmd - antsApplyTransforms command (default: 'antsApplyTransforms')
+%           .command_runner - 'auto', 'unix', or 'system' (default: 'auto')
 %
 %   Outputs:
 %       mask_file - Full path to brain mask file (brainMask_synthseg.nii.gz)
@@ -57,6 +59,12 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
     if ~isfield(options, 'verbose')
         options.verbose = false;
     end
+    if ~isfield(options, 'ants_apply_cmd')
+        options.ants_apply_cmd = 'antsApplyTransforms';
+    end
+    if ~isfield(options, 'command_runner')
+        options.command_runner = 'auto';
+    end
     
     % Detect if ex vivo from brain_config
     if ~isfield(options, 'is_exvivo')
@@ -73,43 +81,24 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
     end
     
     % Output filenames
-    [~, base_name, ~] = fileparts(mtsat_file);
-    if endsWith(base_name, '.nii')
-        base_name = erase(base_name, '.nii');
-    end
-    
     seg_file = fullfile(output_folder, 'synthseg_seg.nii');
     mask_file = fullfile(output_folder, 'brainMask_synthseg.nii');
     
-    % Check if file is compressed
-    need_decompress = false;
-    temp_file = '';
-    mtsat_fullpath = mtsat_file;
-    
+    decompress_temp_dir = '';
     if endsWith(mtsat_file, '.gz')
         if options.verbose
             fprintf('  Decompressing .nii.gz file for synthseg...\n');
         end
-        [temp_dir, ~, ~] = fileparts(mtsat_file);
-        temp_file = fullfile(temp_dir, ['temp_' base_name '.nii']);
-        gunzip(mtsat_file, temp_dir);
-        [~, temp_name, ~] = fileparts(temp_file);
-        temp_file = fullfile(temp_dir, [temp_name '.nii']);
-        mtsat_fullpath = temp_file;
-        need_decompress = true;
+        [mtsat_fullpath, decompress_temp_dir] = decompress_nifti_gz(mtsat_file);
+    else
+        mtsat_fullpath = mtsat_file;
     end
     
     try
-        % #region agent log
-        debug_log('run_synthseg_for_brain_mask.m:100', 'Synthseg setup', struct('mtsat_file', mtsat_fullpath, 'output_folder', output_folder, 'synthseg_cmd', options.synthseg_cmd, 'is_exvivo', options.is_exvivo), 'E', 'run1');
-        % #endregion
         % Save original image info for resampling
         original_img_info = niftiinfo(mtsat_fullpath);
         original_resolution = original_img_info.PixelDimensions(1:3);
         original_dimensions = original_img_info.ImageSize;
-        % #region agent log
-        debug_log('run_synthseg_for_brain_mask.m:104', 'MTsat info loaded', struct('resolution', original_resolution, 'dimensions', original_dimensions), 'E', 'run1');
-        % #endregion
         
         if options.verbose
             fprintf('  Original image resolution: %.2f x %.2f x %.2f mm\n', original_resolution);
@@ -136,28 +125,24 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
         end
         
         cmd = strjoin(cmd_parts, ' ');
-        % #region agent log
-        debug_log('run_synthseg_for_brain_mask.m:322', 'Executing synthseg', struct('command', cmd, 'output_file', seg_file), 'E', 'run1');
-        % #endregion
         
         if options.verbose
             fprintf('  Running: %s\n', cmd);
         end
         
-        [status, cmdout] = system(cmd);
-        % #region agent log
-        debug_log('run_synthseg_for_brain_mask.m:329', 'Synthseg command completed', struct('status', status, 'cmdout_length', numel(cmdout), 'output_exists', exist(seg_file, 'file')), 'E', 'run1');
-        % #endregion
+        [status, cmdout] = run_synthseg_command(cmd, options);
         
         if status ~= 0
-            % #region agent log
-            debug_log('run_synthseg_for_brain_mask.m:332', 'Synthseg command failed', struct('status', status, 'cmdout', cmdout), 'E', 'run1');
-            % #endregion
-            error('mri_synthseg failed: %s', cmdout);
+            if synthseg_segmentation_is_usable(seg_file)
+                warning(['mri_synthseg exited with status %d but segmentation output exists; ', ...
+                    'continuing with written file: %s'], status, seg_file);
+            else
+                error('mri_synthseg failed: %s', cmdout);
+            end
         end
         
         % Verify segmentation was created
-        if ~exist(seg_file, 'file')
+        if ~synthseg_segmentation_is_usable(seg_file)
             error('Segmentation file was not created: %s', seg_file);
         end
         
@@ -191,7 +176,7 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
             end
             
             % Resample MTsat to synthseg resolution for intensity analysis
-            mtsat_resampled = resample_to_reference_space(mtsat_fullpath, seg_info);
+            mtsat_resampled = resample_to_reference_space(mtsat_fullpath, seg_file, options);
             
             % Fill gaps with intensity constraint
             mask_data = fill_gaps_with_intensity_constraint(mask_data, mtsat_resampled, options);
@@ -202,16 +187,12 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
         end
         
         % Resample mask back to original resolution if needed
-        if any(abs(seg_info.PixelDimensions(1:3) - original_resolution) > 0.01)
+        if any(abs(seg_info.PixelDimensions(1:3) - original_resolution) > 0.01) || ...
+                ~isequal(seg_info.ImageSize(1:3), original_dimensions)
             if options.verbose
-                fprintf('  Resampling mask back to original resolution...\n');
+                fprintf('  Resampling mask back to original resolution (ANTs)...\n');
             end
-            % Use orthonormal target info so SPM's reference (and its output) avoid rounded qform
-            target_info_for_reslice = original_img_info;
-            if ~check_nifti_orthonormal(mtsat_fullpath)
-                target_info_for_reslice = orthonormalize_nifti_info(original_img_info, mtsat_fullpath);
-            end
-            mask_resampled = resample_mask_to_reference(mask_data, seg_info, target_info_for_reslice);
+            mask_resampled = resample_mask_to_reference(mask_data, seg_info, mtsat_fullpath, options);
             mask_data = mask_resampled;
         end
         
@@ -232,16 +213,9 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
         if isfield(mask_info, 'MultiplicativeScaling')
             mask_info = rmfield(mask_info, 'MultiplicativeScaling');
         end
-        if ~check_nifti_orthonormal(mtsat_fullpath)
-            mask_info = orthonormalize_nifti_info(mask_info, mtsat_fullpath);
-        end
-
         mask_data_uint8 = uint8(mask_data > 0);
         niftiwrite(mask_data_uint8, mask_file, mask_info, 'Compressed', true);
         mask_file = [mask_file '.gz'];
-        if ~check_nifti_orthonormal(mtsat_fullpath)
-            fix_nifti_orthonormal(mask_file);
-        end
         
         % Save segmentation (compressed)
         niftiwrite(seg_data, seg_file, seg_info, 'Compressed', true);
@@ -253,16 +227,53 @@ function [mask_file, seg_file] = run_synthseg_for_brain_mask(mtsat_file, output_
         end
         
     catch ME
-        % Cleanup temp file if decompressed
-        if need_decompress && exist(temp_file, 'file')
-            delete(temp_file);
-        end
+        cleanup_decompress_temp_dir(decompress_temp_dir);
         rethrow(ME);
     end
-    
-    % Cleanup temp file if decompressed
-    if need_decompress && exist(temp_file, 'file')
-        delete(temp_file);
+
+    cleanup_decompress_temp_dir(decompress_temp_dir);
+end
+
+function cleanup_decompress_temp_dir(temp_dir)
+    if ~isempty(temp_dir) && exist(temp_dir, 'dir')
+        rmdir(temp_dir, 's');
+    end
+end
+
+function tf = synthseg_segmentation_is_usable(seg_file)
+%SYNTHSEG_SEGMENTATION_IS_USABLE True when SynthSeg wrote a readable segmentation.
+    tf = false;
+    if ~isfile(seg_file)
+        return;
+    end
+    try
+        info = niftiinfo(seg_file);
+        data = niftiread(info);
+        tf = ~isempty(data) && nnz(data > 0) > 0;
+    catch
+        tf = false;
+    end
+end
+
+function [status, cmdout] = run_synthseg_command(cmd, options)
+    runner = 'auto';
+    if isfield(options, 'command_runner') && ~isempty(options.command_runner)
+        runner = lower(options.command_runner);
+    end
+    if strcmp(runner, 'auto')
+        if isunix
+            runner = 'unix';
+        else
+            runner = 'system';
+        end
+    end
+    switch runner
+        case 'unix'
+            [status, cmdout] = unix(cmd);
+        case 'system'
+            [status, cmdout] = system(cmd);
+        otherwise
+            error('Unknown command_runner: %s', options.command_runner);
     end
 end
 
@@ -298,142 +309,66 @@ function is_exvivo = detect_exvivo_from_config(brain_path)
     end
 end
 
-function mtsat_resampled = resample_to_reference_space(mtsat_file, target_info)
-%RESAMPLE_TO_REFERENCE_SPACE Resample MTsat to match target space (synthseg resolution)
+function mtsat_resampled = resample_to_reference_space(mtsat_file, reference_nii, options)
+%RESAMPLE_TO_REFERENCE_SPACE Resample MTsat to match reference NIfTI grid (ANTs).
+    mtsat_data = double(niftiread(mtsat_file));
+    cmd_opts = ants_cmd_opts_from_synthseg(options);
+    temp_dir = tempname;
+    mkdir(temp_dir);
+    out_nii = fullfile(temp_dir, 'mtsat_resliced.nii');
     try
-        mtsat_info = niftiinfo(mtsat_file);
-        mtsat_data = double(niftiread(mtsat_file));
-        
-        % Create temporary files for SPM reslicing
-        temp_dir = tempname;
-        mkdir(temp_dir);
-        temp_mtsat = fullfile(temp_dir, 'temp_mtsat.nii');
-        temp_target = fullfile(temp_dir, 'temp_target.nii');
-        
-        % Save MTsat with proper info
-        mtsat_info_copy = mtsat_info;
-        mtsat_info_copy.Datatype = 'double';
-        mtsat_info_copy.BitsPerPixel = 64;
-        niftiwrite(mtsat_data, temp_mtsat, mtsat_info_copy);
-        
-        % Create reference file with target space
-        target_data = niftiread(target_info);
-        niftiwrite(target_data, temp_target, target_info);
-        
-        P = {temp_target; temp_mtsat};
-        flags = struct();
-        flags.mean = 0;
-        flags.interp = 1;
-        flags.which = 1;
-        flags.wrap = [0 0 0];
-        flags.prefix = 'r';
-        
-        % SPM's nifti write can emit "QFORM0 representation has been rounded"; suppress backtrace only
-        wbt = warning('off', 'backtrace');
-        try
-            spm_reslice(P, flags);
-        catch ME
-            warning(wbt);
-            rethrow(ME);
-        end
-        warning(wbt);
-        
-        [~, name, ext] = fileparts(temp_mtsat);
-        resliced_file = fullfile(temp_dir, ['r' name ext]);
-        
-        if exist(resliced_file, 'file')
-            % SPM may write with rounded qform; fix so header is orthonormal for downstream
-            fix_nifti_orthonormal(resliced_file);
-            mtsat_resampled = niftiread(resliced_file);
-            delete(resliced_file);
-        else
-            error('SPM reslicing failed');
-        end
-        
-        if exist(temp_mtsat, 'file'), delete(temp_mtsat); end
-        if exist(temp_target, 'file'), delete(temp_target); end
-        rmdir(temp_dir);
-        
+        out_path = ants_reslice_to_reference(mtsat_file, reference_nii, out_nii, 'Linear', cmd_opts);
+        mtsat_resampled = double(niftiread(out_path));
     catch ME
-        warning('Failed to resample MTsat to synthseg space: %s. Using original.', ME.message);
-        mtsat_resampled = double(mtsat_data);
-        if exist('temp_mtsat', 'var') && exist(temp_mtsat, 'file'), delete(temp_mtsat); end
-        if exist('temp_target', 'var') && exist(temp_target, 'file'), delete(temp_target); end
-        if exist('temp_dir', 'var') && exist(temp_dir, 'dir'), rmdir(temp_dir); end
+        warning('Failed to resample MTsat to reference space: %s. Using original.', ME.message);
+        mtsat_resampled = mtsat_data;
+    end
+    if exist(temp_dir, 'dir')
+        rmdir(temp_dir, 's');
     end
 end
 
-function mask_resampled = resample_mask_to_reference(mask_data, source_info, target_info)
-%RESAMPLE_MASK_TO_REFERENCE Resample mask from source to target space
-    try
-        % Create temporary files
-        temp_dir = tempname;
-        mkdir(temp_dir);
-        temp_mask = fullfile(temp_dir, 'temp_mask.nii');
-        temp_target = fullfile(temp_dir, 'temp_target.nii');
-        
-        % Save mask
-        source_info_copy = source_info;
-        source_info_copy.Datatype = 'double';
-        source_info_copy.BitsPerPixel = 64;
-        if isfield(source_info_copy, 'AdditiveOffset')
-            source_info_copy = rmfield(source_info_copy, 'AdditiveOffset');
-        end
-        if isfield(source_info_copy, 'MultiplicativeScaling')
-            source_info_copy = rmfield(source_info_copy, 'MultiplicativeScaling');
-        end
-        niftiwrite(double(mask_data), temp_mask, source_info_copy);
-        
-        % Save target
-        target_data = niftiread(target_info);
-        niftiwrite(target_data, temp_target, target_info);
-        
-        % Reslice
-        P = {temp_target; temp_mask};
-        flags = struct();
-        flags.mean = 0;
-        flags.interp = 0;  % Nearest neighbor for mask
-        flags.which = 1;
-        flags.wrap = [0 0 0];
-        flags.prefix = 'r';
-        
-        % SPM's nifti write can emit "QFORM0 representation has been rounded"; suppress backtrace only
-        wbt = warning('off', 'backtrace');
-        try
-            spm_reslice(P, flags);
-        catch ME
-            warning(wbt);
-            rethrow(ME);
-        end
-        warning(wbt);
-        
-        [~, name, ext] = fileparts(temp_mask);
-        resliced_file = fullfile(temp_dir, ['r' name ext]);
-        
-        if exist(resliced_file, 'file')
-            % SPM may write with rounded qform; fix so header is orthonormal for downstream
-            fix_nifti_orthonormal(resliced_file);
-            mask_resampled = niftiread(resliced_file);
-            mask_resampled = double(mask_resampled > 0.5);  % Binarize
-            delete(resliced_file);
-        else
-            error('SPM reslicing failed');
-        end
-        
-        if exist(temp_mask, 'file'), delete(temp_mask); end
-        if exist(temp_target, 'file'), delete(temp_target); end
-        rmdir(temp_dir);
-        
-    catch ME
-        warning('SPM reslicing failed, using imresize3 interpolation: %s', ME.message);
-        % Fallback to imresize3
-        target_dim = target_info.ImageSize;
-        mask_resampled = imresize3(mask_data, target_dim, 'nearest');
-        mask_resampled = double(mask_resampled > 0.5);
-        if exist('temp_mask', 'var') && exist(temp_mask, 'file'), delete(temp_mask); end
-        if exist('temp_target', 'var') && exist(temp_target, 'file'), delete(temp_target); end
-        if exist('temp_dir', 'var') && exist(temp_dir, 'dir'), rmdir(temp_dir); end
+function mask_resampled = resample_mask_to_reference(mask_data, source_info, reference_nii, options)
+%RESAMPLE_MASK_TO_REFERENCE Resample mask from SynthSeg grid to reference MTsat (ANTs).
+    cmd_opts = ants_cmd_opts_from_synthseg(options);
+    temp_dir = tempname;
+    mkdir(temp_dir);
+    temp_mask = fullfile(temp_dir, 'mask_segspace.nii');
+    out_nii = fullfile(temp_dir, 'mask_resliced.nii');
+
+    source_info_copy = source_info;
+    source_info_copy.Datatype = 'uint8';
+    source_info_copy.BitsPerPixel = 8;
+    if isfield(source_info_copy, 'AdditiveOffset')
+        source_info_copy = rmfield(source_info_copy, 'AdditiveOffset');
     end
+    if isfield(source_info_copy, 'MultiplicativeScaling')
+        source_info_copy = rmfield(source_info_copy, 'MultiplicativeScaling');
+    end
+    niftiwrite(uint8(mask_data > 0), temp_mask, source_info_copy);
+    if ~isfile(temp_mask)
+        error('Failed to write temporary SynthSeg mask: %s', temp_mask);
+    end
+
+    try
+        out_path = ants_reslice_to_reference(temp_mask, reference_nii, out_nii, 'NearestNeighbor', cmd_opts);
+        mask_resampled = double(niftiread(out_path));
+        mask_resampled = double(mask_resampled > 0.5);
+    catch ME
+        warning('ANTs mask reslice failed, using imresize3: %s', ME.message);
+        target_info = niftiinfo(reference_nii);
+        mask_resampled = imresize3(mask_data, target_info.ImageSize, 'nearest');
+        mask_resampled = double(mask_resampled > 0.5);
+    end
+    if exist(temp_dir, 'dir')
+        rmdir(temp_dir, 's');
+    end
+end
+
+function cmd_opts = ants_cmd_opts_from_synthseg(options)
+    cmd_opts = struct();
+    cmd_opts.ants_apply_cmd = options.ants_apply_cmd;
+    cmd_opts.command_runner = options.command_runner;
 end
 
 function mask_filled = fill_gaps_with_intensity_constraint(mask_data, mtsat_data, options)
