@@ -1,4 +1,5 @@
-function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain_afterShrinkModelSelection(TableFixative,TableFittingResults,FittedModels,table_min,params)
+function [RMSE_per_brain_shrink, RMSE_shrink_quantiles,...
+            corr_val_shrink, corr_shrink_quantiles] = get_tau_nRMSE_LOOCV_per_brain_afterShrinkModelSelection(TableFixative,TableFittingResults,FittedModels,table_min,params)
 
     brain_list = get_canonical_brain_list(unique(TableFixative.Brain_Name, 'stable'));
 
@@ -24,7 +25,7 @@ function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain
     % second figure, <RMSE> & <tau>
     fig_handle = figure;
     set(fig_handle,get_default_figure_settings());
-    plot_pos = [100 100 1000 900];
+    plot_pos = [100 100 1000 500];
     set(gcf,'Position',plot_pos);
     t = tiledlayout(1,2);
     t.TileSpacing = "loose";
@@ -35,6 +36,8 @@ function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain
 
     tissue_name = params.tissue_name;
     metric_label = {'\tau';'RMSE'};
+    corr_shrink_quantiles = zeros(numel(tissue_name),2);
+    RMSE_shrink_quantiles = zeros(numel(tissue_name),2);
     
     for tissue_indx = 1:3
         model_name = table_min.Model(ismember(table_min.("ROI"),tissue_name(tissue_indx)));
@@ -52,8 +55,10 @@ function [RMSE_per_brain_shrink,corr_val_shrink] = get_tau_nRMSE_LOOCV_per_brain
         switch metric_indx
             case 1
                 metric_val = corr_val_shrink;
+                corr_shrink_quantiles(:,1:2) = quantile(squeeze(metric_val(:,:))',[0.25,0.75])';
             case 2
                 metric_val = RMSE_per_brain_shrink;
+                RMSE_shrink_quantiles(:,1:2) = quantile(squeeze(metric_val(:,:))',[0.25,0.75])';
         end
 
         ax(metric_indx) = nexttile(t);

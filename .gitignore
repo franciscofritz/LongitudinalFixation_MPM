@@ -4,6 +4,7 @@ Code/InVivo_3T/
 Code/TPM_ExVivo/
 TemplateInput_FirstPFA/
 DataTableShrinkage.mat
+Results/
 
 # Revision — local scan volumes and MPM sidecars (folders kept via .gitkeep)
 Revision/**/*.json
@@ -15,6 +16,30 @@ Revision/**/*.mgz
 Revision/**/*.mgh
 Revision/**/*.log
 
+# Large / regenerated Revision artifacts (code-only commits)
+Revision/**/*.mat
+Revision/**/*.avi
+Revision/**/*.mp4
+Revision/lastPFA_PBS_violins/*_cache*.mat
+Revision/lastPFA_PBS_violins/*.png
+Revision/lastPFA_PBS_violins/*.svg
+Revision/pmi_vs_mpm/*.png
+Revision/pmi_vs_mpm/*.svg
+Revision/bubble_masking_qc/*.png
+Revision/bubble_masking_qc/*.svg
+Revision/bubble_masking_qc/*.mat
+Revision/temperature_assesment/*.png
+Revision/temperature_assesment/*.svg
+
+# Manuscripts / Office lock files / temp
+Revision/**/*.docx
+Revision/**/*.pdf
+Revision/~$*
+Revision/~WRL*
+*.tmp
+
 # MATLAB/editor/generated archives
 *.asv
 Code/*.zip
+__pycache__/
+*.pyc

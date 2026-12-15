@@ -7,7 +7,7 @@ function [hits, preferred_path] = find_longreg_resampled_mtsat(tp_folder)
 %   SPM resampling writes cleaned*MTsat*RESAMP* under derivatives/RESAMP/.
 %   Legacy r*MTsat*RESAMP* names are accepted as fallback.
 
-    hits = dir([]);
+    hits = struct('name', {}, 'folder', {}, 'date', {}, 'bytes', {}, 'isdir', {}, 'datenum', {});
     preferred_path = '';
     if nargin < 1 || isempty(tp_folder) || ~exist(tp_folder, 'dir')
         return;

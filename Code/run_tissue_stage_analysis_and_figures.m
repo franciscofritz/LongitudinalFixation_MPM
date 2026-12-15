@@ -76,6 +76,8 @@ for brain_data = 1:numel(analysis_folder_paths)
                     brain_tissue_table(~ismember(brain_tissue_table.Fixative,'PBS'),:)];
 end
 
+fixation_modeling_table = get_fixation_modeling_table(fixation_table, params);
+
 %Definitions from input data:
 params.tissue_name = string(unique(fixation_table.ROI));
 params.MPM_name = string(unique(fixation_table.("MPM-Contrast")));
@@ -118,25 +120,36 @@ insitu_reference_sd = [];
 
 % For A contrast, Brain2 dataset is removed from the fitting.
 for mpm_indx = 1:numel(params.MPM_name)
-    InSituTable = endpoint_modeling_table(...
-                  ismember(endpoint_modeling_table.("MPM-Contrast"),params.MPM_name(mpm_indx)) & ...
-                  endpoint_modeling_table.Time == 0, ...
-                  {'Brain_Name',region_value_column,'ROI'});
+    use_insitu_reference = ~(isfield(params, 'only_pfa_modeling') && params.only_pfa_modeling);
+    if use_insitu_reference
+        InSituTable = endpoint_modeling_table(...
+                      ismember(endpoint_modeling_table.("MPM-Contrast"),params.MPM_name(mpm_indx)) & ...
+                      endpoint_modeling_table.Time == 0, ...
+                      {'Brain_Name',region_value_column,'ROI'});
+    end
 
-    ReducedTable = fixation_table(...
-                   ismember(fixation_table.("MPM-Contrast"),params.MPM_name(mpm_indx)), ...
+    ReducedTable = fixation_modeling_table(...
+                   ismember(fixation_modeling_table.("MPM-Contrast"),params.MPM_name(mpm_indx)), ...
                    {'Brain_Name',region_value_column,'ROI','Time','rV_SPM'});%,'rV_ANTs'});
 
     if mpm_indx == 1
-        shrinkage_source_table = ReducedTable;
-        get_timescales_and_gradient_figure1(ReducedTable,params);
+        shrinkage_source_table = fixation_table(...
+            ismember(fixation_table.("MPM-Contrast"),params.MPM_name(mpm_indx)), ...
+            {'Brain_Name',region_value_column,'ROI','Time','rV_SPM'});
+        get_timescales_and_gradient_figure1(shrinkage_source_table, params);
     end
 
     if mpm_indx == 4
-        InSituTable = InSituTable(~ismember(InSituTable.Brain_Name,'Brain2'),:);
+        if use_insitu_reference
+            InSituTable = InSituTable(~ismember(InSituTable.Brain_Name,'Brain2'),:);
+        end
         ReducedTable = ReducedTable(~ismember(ReducedTable.Brain_Name,'Brain2'),:);
         
-        InSituCSF = InSituTable.(region_value_column)(ismember(InSituTable.("ROI"),'CSF'));
+        if use_insitu_reference
+            InSituCSF = InSituTable.(region_value_column)(ismember(InSituTable.("ROI"),'CSF'));
+        else
+            InSituCSF = 1;
+        end
         ReducedTableCSF = ReducedTable.(region_value_column)(ismember(ReducedTable.("ROI"),'CSF'));
 
         if any(ReducedTableCSF == 0)
@@ -168,28 +181,35 @@ for mpm_indx = 1:numel(params.MPM_name)
             ReducedTable.rV_SPM(roi_mask);
     end
     
-    % In situ statistics
+    % In situ statistics (used for model offset comparison; skipped when only_pfa_modeling)
     insitu_reference_mean{mpm_indx,1} = NaN(1, numel(params.tissue_name));
     insitu_reference_sd{mpm_indx,1} = NaN(1, numel(params.tissue_name));
     
-    for roi_idx = 1:numel(params.tissue_name)
-        roi_mask = ismember(InSituTable.ROI, params.tissue_name(roi_idx));
-        insitu_reference_mean{mpm_indx,1}(roi_idx) = ...
-            mean(InSituTable.(region_value_column)(roi_mask) ./ InSituCSF);
-        insitu_reference_sd{mpm_indx,1}(roi_idx) = ...
-            std(InSituTable.(region_value_column)(roi_mask) ./ InSituCSF);
+    if use_insitu_reference
+        for roi_idx = 1:numel(params.tissue_name)
+            roi_mask = ismember(InSituTable.ROI, params.tissue_name(roi_idx));
+            insitu_reference_mean{mpm_indx,1}(roi_idx) = ...
+                mean(InSituTable.(region_value_column)(roi_mask) ./ InSituCSF);
+            insitu_reference_sd{mpm_indx,1}(roi_idx) = ...
+                std(InSituTable.(region_value_column)(roi_mask) ./ InSituCSF);
+        end
     end
 end
 
 %params.rVol_metric = 'ANTs';
 %correlation_shrinkage_MPM(mpm_values_by_contrast,ants_relative_volume_by_contrast,fit_brain_names_by_contrast,fit_times_by_contrast,params);
 params.rVol_metric = 'SPM';
-params.plot_MPM_vs_inv_rV_fit = true;
+params.plot_MPM_vs_rV_inverse_fit = true;
 correlation_shrinkage_MPM(mpm_values_by_contrast,spm_relative_volume_by_contrast,fit_brain_names_by_contrast,fit_times_by_contrast,params);
 
 model_fit_options.insitu_reference_mean = insitu_reference_mean;
 model_fit_options.insitu_reference_sd = insitu_reference_sd;
 model_fit_options.tissue_classes = params.tissue_name';
+if isfield(params, 'only_pfa_modeling') && params.only_pfa_modeling
+    model_fit_options.use_insitu_reference = false;
+else
+    model_fit_options.use_insitu_reference = true;
+end
 
 %-FJv22(17.11): Just for code simplicity, the table "result" WILL be filled
 %in the following order: R1 dGM, cGM and WM; R2* dGM, cGM and WM; MTsat
@@ -209,12 +229,13 @@ mpm_fitted_models = all_mpm_fitted_models(:,:,end);
 % Table_for_ranking = all_mpm_fit_results(~ismember(all_mpm_fit_results.BrainRemovedInFitting,"None"),:);
 % get_figure_ranking_wLOOCV(Table_for_ranking,params);
 
-[preferred_mpm_models, preferred_mpm_model_functions] = get_figure_temporal_fixation_onlyprefmodel(fixation_table,...
+[preferred_mpm_models, preferred_mpm_model_functions] = get_figure_temporal_fixation_onlyprefmodel(fixation_modeling_table,...
                        mpm_fit_results,mpm_fitted_models,preferred_mpm_model_table,params);
 
 %Small code that calculates metrics and make absolute difference plot.
-[params.RMSE_per_brain, params.corr_val] = ...
-    get_tau_nRMSE_LOOCV_per_brain_afterModelSelection(fixation_table,all_mpm_fit_results,all_mpm_fitted_models,preferred_mpm_model_table,params);
+[params.RMSE_per_brain,params.RMSE_quartiles,...
+            params.corr_val, params.corr_quartiles] = ...
+    get_tau_nRMSE_LOOCV_per_brain_afterModelSelection(fixation_modeling_table,all_mpm_fit_results,all_mpm_fitted_models,preferred_mpm_model_table,params);
 
 % Tissue shrinkage study: model fitting, LOOCV and ranking:
 [all_shrinkage_fit_results, all_shrinkage_fitted_models] = ...
@@ -249,4 +270,13 @@ analysis_results.FittedModels_Functions_Sorted = preferred_mpm_model_functions;
 analysis_results.RMSE_FittedModels = params.RMSE_per_brain;
 analysis_results.Correlation_FittedModels = params.corr_val;
 
+end
+
+function fixation_modeling_table = get_fixation_modeling_table(fixation_table, params)
+
+    if isfield(params, 'only_pfa_modeling') && params.only_pfa_modeling
+        fixation_modeling_table = fixation_table(ismember(fixation_table.Fixative, 'PFA'), :);
+    else
+        fixation_modeling_table = fixation_table;
+    end
 end

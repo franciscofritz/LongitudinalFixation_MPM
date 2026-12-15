@@ -74,16 +74,16 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
         grid minor; box off; hold on;
     end
 
-    % Labels and details
+    %Labels and details
     for fig_indx = 1:4
         linkaxes([ax(1+3*(fig_indx-1)) ax(2+3*(fig_indx-1)) ax(3+3*(fig_indx-1))],'y');
-        
+
         YtextMax = logical(fig_indx == 1)*4.5 + logical(fig_indx == 2)*42.5 ...
                         + logical(fig_indx == 3)*2.3 + logical(fig_indx == 4)*1;
-        
+
         YMax = logical(fig_indx == 1)*4.55 + logical(fig_indx == 2)*43 ...
                + logical(fig_indx == 3)*2.35 + logical(fig_indx == 4)*1.02;
-        
+
         for ax_indx = 1:3
             ax_plot = ax(ax_indx+3*(fig_indx-1));
             ax_plot_ylim = ylim(ax_plot);
@@ -95,7 +95,7 @@ function [TablePreferredModels,PreferredModel_sorted] = get_figure_temporal_fixa
             else
                 not_important_indicator = '';
             end
-            
+
             if strcmp(preferred_model{ax_indx + 3*(fig_indx-1)},"SES_M1_model")
                 model_str = ['Mono-exponential' not_important_indicator];
             elseif strcmp(preferred_model{ax_indx + 3*(fig_indx-1)},"DES_M2_model")

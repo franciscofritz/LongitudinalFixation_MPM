@@ -19,14 +19,6 @@ if should_run_step(run_preprocessing_response)
     end
 end
 
-%corr_Brain1 = voxelwise_corr_PFA_first_vs_day90(fullfile(pwd,'Brain1'));
-
-%brain_list = {fullfile(pwd,'Brain1'), fullfile(pwd,'Brain3'), ...
-%               fullfile(pwd,'Brain5'), fullfile(pwd,'Brain6')};
-%corr_all_90 = voxelwise_corr_PFA_first_vs_day90(brain_list);
-
-%update_spm_relative_volume_tables(analyzed_data_folders);
-
 run_results_response = input('Run the figures/rest of analysis? [y]: ','s');
 
 if should_run_step(run_results_response)
@@ -81,6 +73,7 @@ function analysis_options = build_tissue_stage_analysis_options(analyzed_data_fo
     analysis_options.stats = 'Median';
     analysis_options.MaxTimeAnalysis = 150;
     analysis_options.threshold_tissue = 0.9;
+    analysis_options.only_pfa_modeling = true;  % true: fixation LOOCV/plots use PFA only (no in situ)
     [~, brain_list] = fileparts(fileparts(analyzed_data_folders)); 
     analysis_options.data_to_remove = get_dates_to_remove(string(brain_list));
 end
